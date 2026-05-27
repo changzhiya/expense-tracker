@@ -1,7 +1,6 @@
 import 'dart:io';
 
-import 'package:drift/drift.dart';
-import 'package:drift/native.dart';
+import 'package:sqlite3/sqlite3.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -54,33 +53,19 @@ class MonthlyStats {
   const MonthlyStats({required this.income, required this.expense});
 }
 
-/// Local SQLite database – wraps [NativeDatabase] and exposes typed helpers.
-///
-/// This implementation avoids the generated `_$AppDatabase` code so it works
-/// without running `build_runner`. When the SDK is available, the class can
-/// be migrated to extend the generated base class.
+/// Local SQLite database using sqlite3 package.
 class AppDatabase {
-  late final LazyDatabase _lazyDb;
-  late final Future<NativeDatabase> _dbFuture;
+  Database? _database;
 
-  AppDatabase() {
-    _lazyDb = LazyDatabase(_openConnection);
-    // Eagerly resolve so the first real query doesn't pay the open cost twice.
-    _dbFuture = _lazyDb.opened;
-  }
-
-  // ---------------------------------------------------------------------------
-  // Connection
-  // ---------------------------------------------------------------------------
-
-  static Future<DatabaseConnection> _openConnection() async {
+  Future<Database> get db async {
+    if (_database != null) return _database!;
     final dbFolder = await getApplicationDocumentsDirectory();
     final file = File(p.join(dbFolder.path, 'expense_tracker.sqlite'));
-    final database = NativeDatabase.createInBackground(file);
-    return DatabaseConnection(database);
+    _database = sqlite3.open(file.path);
+    _database!.execute('PRAGMA journal_mode=WAL;');
+    await initialize();
+    return _database!;
   }
-
-  Future<NativeDatabase> get _db async => _dbFuture;
 
   // ---------------------------------------------------------------------------
   // Helpers
@@ -91,7 +76,6 @@ class AppDatabase {
     if (value is num) return value.toString();
     if (value is bool) return value ? '1' : '0';
     if (value is DateTime) return "'${value.toIso8601String()}'";
-    // Sanitize single quotes for SQL string literals.
     return "'${(value as String).replaceAll("'", "''")}'";
   }
 
@@ -100,8 +84,8 @@ class AppDatabase {
   // ---------------------------------------------------------------------------
 
   Future<void> initialize() async {
-    final db = await _db;
-    await db.customStatement('''
+    final database = await db;
+    database.execute('''
       CREATE TABLE IF NOT EXISTS transactions (
         id         INTEGER PRIMARY KEY AUTOINCREMENT,
         time       TEXT    NOT NULL,
@@ -128,8 +112,8 @@ class AppDatabase {
     required String type,
     String source = 'manual',
   }) async {
-    final db = await _db;
-    final statement = db.customStatement('''
+    final database = await db;
+    database.execute('''
       INSERT INTO transactions (time, amount, title, category, type, source)
       VALUES (
         ${_escape(time)},
@@ -140,18 +124,17 @@ class AppDatabase {
         ${_escape(source)}
       );
     ''');
-    final result = await db.customSelect(
-      'SELECT last_insert_rowid() AS id;',
-    );
-    return result.first.data['id'] as int;
+    final result = database.select('SELECT last_insert_rowid() AS id;');
+    return result.first['id'] as int;
   }
 
   /// Bulk-insert many transactions inside a single transaction.
   Future<void> insertTransactions(List<Map<String, dynamic>> rows) async {
-    final db = await _db;
-    await db.transaction(() async {
+    final database = await db;
+    database.execute('BEGIN TRANSACTION;');
+    try {
       for (final row in rows) {
-        await db.customStatement('''
+        database.execute('''
           INSERT INTO transactions (time, amount, title, category, type, source)
           VALUES (
             ${_escape(row['time'])},
@@ -163,7 +146,11 @@ class AppDatabase {
           );
         ''');
       }
-    });
+      database.execute('COMMIT;');
+    } catch (e) {
+      database.execute('ROLLBACK;');
+      rethrow;
+    }
   }
 
   /// Query transactions with optional filters.
@@ -172,7 +159,7 @@ class AppDatabase {
     DateTime? endTime,
     String? type,
   }) async {
-    final db = await _db;
+    final database = await db;
     final conditions = <String>[];
 
     if (startTime != null) {
@@ -186,11 +173,11 @@ class AppDatabase {
     }
 
     final where = conditions.isEmpty ? '' : 'WHERE ${conditions.join(' AND ')}';
-    final result = await db.customSelect(
+    final result = database.select(
       'SELECT * FROM transactions $where ORDER BY time DESC;',
     );
 
-    return result.map((row) => TransactionData.fromRow(row.data)).toList();
+    return result.map((row) => TransactionData.fromRow(row)).toList();
   }
 
   /// Get monthly income/expense summary.
@@ -198,8 +185,8 @@ class AppDatabase {
     final start = DateTime(month.year, month.month, 1);
     final end = DateTime(month.year, month.month + 1, 0, 23, 59, 59);
 
-    final db = await _db;
-    final result = await db.customSelect('''
+    final database = await db;
+    final result = database.select('''
       SELECT
         COALESCE(SUM(CASE WHEN type = 'income'  THEN amount ELSE 0 END), 0) AS income,
         COALESCE(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 0) AS expense
@@ -208,7 +195,7 @@ class AppDatabase {
         AND time <= ${_escape(end)};
     ''');
 
-    final data = result.first.data;
+    final data = result.first;
     return MonthlyStats(
       income: (data['income'] as num).toDouble(),
       expense: (data['expense'] as num).toDouble(),
@@ -217,18 +204,18 @@ class AppDatabase {
 
   /// Get a single transaction by id.
   Future<TransactionData?> getTransactionById(int id) async {
-    final db = await _db;
-    final result = await db.customSelect(
+    final database = await db;
+    final result = database.select(
       'SELECT * FROM transactions WHERE id = ${_escape(id)};',
     );
     if (result.isEmpty) return null;
-    return TransactionData.fromRow(result.first.data);
+    return TransactionData.fromRow(result.first);
   }
 
   /// Delete a transaction by id. Returns the number of affected rows.
   Future<int> deleteTransaction(int id) async {
-    final db = await _db;
-    await db.customStatement(
+    final database = await db;
+    database.execute(
       'DELETE FROM transactions WHERE id = ${_escape(id)};',
     );
     return 1;

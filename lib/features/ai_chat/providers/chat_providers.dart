@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
+import '../../../screens/settings/ai_config_screen.dart';
 import '../../transactions/providers/transaction_providers.dart';
+import '../../statistics/providers/statistics_providers.dart';
 import '../data/chat_repository.dart';
 
 // ---------------------------------------------------------------------------
@@ -9,11 +11,23 @@ import '../data/chat_repository.dart';
 // ---------------------------------------------------------------------------
 
 final apiClientProvider = Provider<ApiClient>((ref) {
-  // TODO: read from user settings / secure storage instead of hard-coding.
-  return ApiClient(
-    baseUrl: 'https://api.deepseek.com/v1',
-    apiKey: 'YOUR_API_KEY',
-    model: 'deepseek-chat',
+  final settingsAsync = ref.watch(settingsServiceProvider);
+  return settingsAsync.when(
+    data: (settings) => ApiClient(
+      baseUrl: settings.apiUrl,
+      apiKey: settings.apiKey,
+      model: settings.model,
+    ),
+    loading: () => ApiClient(
+      baseUrl: 'https://api.deepseek.com/v1',
+      apiKey: '',
+      model: 'deepseek-chat',
+    ),
+    error: (_, __) => ApiClient(
+      baseUrl: 'https://api.deepseek.com/v1',
+      apiKey: '',
+      model: 'deepseek-chat',
+    ),
   );
 });
 
@@ -26,7 +40,7 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
 
 final chatProvider =
     StateNotifierProvider<ChatNotifier, List<ChatUiMessage>>((ref) {
-  return ChatNotifier(ref.watch(chatRepositoryProvider));
+  return ChatNotifier(ref.watch(chatRepositoryProvider), ref);
 });
 
 // ---------------------------------------------------------------------------
@@ -55,8 +69,9 @@ class ChatUiMessage {
 
 class ChatNotifier extends StateNotifier<List<ChatUiMessage>> {
   final ChatRepository _repository;
+  final Ref _ref;
 
-  ChatNotifier(this._repository) : super([]);
+  ChatNotifier(this._repository, this._ref) : super([]);
 
   Future<void> sendMessage(String text) async {
     if (text.trim().isEmpty) return;
@@ -93,6 +108,12 @@ class ChatNotifier extends StateNotifier<List<ChatUiMessage>> {
       if (response.isTracking && response.billData != null) {
         await _repository.saveBillData(response.billData!);
 
+        // 刷新交易列表和统计数据
+        _ref.invalidate(todayTransactionsProvider);
+        _ref.invalidate(monthlyTransactionsProvider);
+        _ref.invalidate(monthlyStatsProvider);
+        _ref.invalidate(weekStatsProvider);
+
         final systemMessage = ChatUiMessage(
           id: DateTime.now().millisecondsSinceEpoch.toString(),
           role: 'system',
@@ -102,10 +123,30 @@ class ChatNotifier extends StateNotifier<List<ChatUiMessage>> {
         state = [...state, systemMessage];
       }
     } catch (e) {
+      String errorMsg;
+      final errStr = e.toString();
+
+      if (errStr.contains('API Key 未配置')) {
+        errorMsg = '请先在「我的 → AI 配置」中配置 API Key';
+      } else if (errStr.contains('SocketException') || errStr.contains('Connection refused')) {
+        errorMsg = '无法连接到服务器，请检查网络或 API 地址是否正确';
+      } else if (errStr.contains('401') || errStr.contains('Unauthorized')) {
+        errorMsg = 'API Key 无效，请检查配置';
+      } else if (errStr.contains('429')) {
+        errorMsg = '请求过于频繁，请稍后再试';
+      } else if (errStr.contains('TimeoutException')) {
+        errorMsg = '请求超时，请检查网络连接';
+      } else if (errStr.contains('HandshakeException') || errStr.contains('SSL')) {
+        errorMsg = 'SSL 连接失败，请检查 API 地址是否使用 https';
+      } else {
+        // 显示更详细的错误信息
+        errorMsg = '错误: ${errStr.length > 150 ? errStr.substring(0, 150) + '...' : errStr}';
+      }
+
       final errorMessage = ChatUiMessage(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
         role: 'system',
-        content: '抱歉，网络出了点小问题，请稍后再试',
+        content: errorMsg,
         timestamp: DateTime.now(),
       );
       state = [...state, errorMessage];

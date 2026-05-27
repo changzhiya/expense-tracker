@@ -21,29 +21,70 @@ class ApiClient {
     required String systemPrompt,
     required List<ApiChatMessage> messages,
   }) async {
-    final response = await _client.post(
-      Uri.parse('$_baseUrl/chat/completions'),
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $_apiKey',
-      },
-      body: jsonEncode({
-        'model': _model,
-        'messages': [
-          {'role': 'system', 'content': systemPrompt},
-          ...messages.map((m) => {'role': m.role, 'content': m.content}),
-        ],
-        'temperature': 0.7,
-      }),
-    );
+    if (_apiKey.isEmpty) {
+      throw Exception('API Key 未配置，请在「我的 → AI 配置」中设置');
+    }
 
-    if (response.statusCode == 200) {
-      final data = jsonDecode(response.body);
-      final content = data['choices'][0]['message']['content'];
-      // The AI returns a JSON string embedded in the content; parse it.
-      return ChatResponse.fromJson(jsonDecode(content));
-    } else {
-      throw Exception('API 请求失败: ${response.statusCode} ${response.body}');
+    if (_baseUrl.isEmpty) {
+      throw Exception('API 地址未配置');
+    }
+
+    try {
+      final url = '$_baseUrl/chat/completions';
+      print('[API] 请求地址: $url');
+      print('[API] 模型: $_model');
+
+      final response = await _client.post(
+        Uri.parse(url),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $_apiKey',
+        },
+        body: jsonEncode({
+          'model': _model,
+          'messages': [
+            {'role': 'system', 'content': systemPrompt},
+            ...messages.map((m) => {'role': m.role, 'content': m.content}),
+          ],
+          'temperature': 0.7,
+        }),
+      );
+
+      print('[API] 响应状态码: ${response.statusCode}');
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final content = data['choices'][0]['message']['content'];
+        print('[API] AI 回复: $content');
+
+        // 尝试解析 JSON 格式响应
+        try {
+          final jsonContent = jsonDecode(content);
+          return ChatResponse.fromJson(jsonContent);
+        } catch (e) {
+          // 尝试从 markdown 代码块中提取 JSON
+          final jsonMatch = RegExp(r'```json\s*([\s\S]*?)\s*```').firstMatch(content);
+          if (jsonMatch != null) {
+            try {
+              final jsonContent = jsonDecode(jsonMatch.group(1)!);
+              return ChatResponse.fromJson(jsonContent);
+            } catch (_) {}
+          }
+
+          // 如果不是 JSON，作为普通文本回复处理
+          print('[API] 非 JSON 响应，作为普通文本处理');
+          return ChatResponse(
+            reply: content,
+            isTracking: false,
+          );
+        }
+      } else {
+        print('[API] 错误响应: ${response.body}');
+        throw Exception('API 请求失败 (${response.statusCode}): ${response.body}');
+      }
+    } catch (e) {
+      print('[API] 请求异常: $e');
+      rethrow;
     }
   }
 }
