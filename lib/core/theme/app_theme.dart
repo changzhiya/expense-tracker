@@ -6,7 +6,7 @@ class AppTheme {
     return ThemeData(
       primaryColor: AppColors.primary,
       scaffoldBackgroundColor: AppColors.background,
-      cardColor: AppColors.cardBackground,
+      cardTheme: const CardThemeData(color: AppColors.cardBackground),
       dividerColor: AppColors.divider,
       appBarTheme: const AppBarTheme(
         backgroundColor: AppColors.background,
