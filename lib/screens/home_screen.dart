@@ -363,8 +363,10 @@ class _HomeContentState extends ConsumerState<_HomeContent> {
     final isExpense = t.type == 'expense';
     final amountStr = isExpense ? '-${t.amount.toStringAsFixed(2)}' : '+${t.amount.toStringAsFixed(2)}';
 
-    // 格式化时间
-    final timeStr = '${t.time.hour.toString().padLeft(2, '0')}:${t.time.minute.toString().padLeft(2, '0')}';
+    // 格式化时间（今天只显示时分，本周/本月显示日期+时分）
+    final timeStr = _selectedPeriod == 0
+        ? '${t.time.hour.toString().padLeft(2, '0')}:${t.time.minute.toString().padLeft(2, '0')}'
+        : '${t.time.month}月${t.time.day}日 ${t.time.hour.toString().padLeft(2, '0')}:${t.time.minute.toString().padLeft(2, '0')}';
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),

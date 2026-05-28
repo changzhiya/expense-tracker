@@ -101,25 +101,109 @@ class SettingsScreen extends ConsumerWidget {
       allowedExtensions: ['csv', 'xlsx', 'xls'],
     );
 
-    if (result != null && result.files.single.path != null) {
-      await ref.read(importProvider.notifier).importFile(
-        result.files.single.path!,
-      );
+    if (result == null || result.files.single.path == null) return;
 
-      if (context.mounted) {
-        final state = ref.read(importProvider);
-        if (state.stage == ImportStage.done) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('导入成功：${state.totalCount} 条账单'),
-            ),
-          );
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('导入失败：${state.errorMessage ?? "未知错误"}')),
-          );
-        }
-      }
+    final filePath = result.files.single.path!;
+
+    // 显示加载对话框
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const _ImportLoadingDialog(),
+    );
+
+    // 监听导入状态，更新对话框文字
+    final sub = ref.listenManual<ImportState>(importProvider, (prev, next) {
+      final ctx = context;
+      if (!ctx.mounted) return;
+      // 通过 Navigator 找到对话框并更新
+      final dialogState = ctx.findAncestorStateOfType<_ImportLoadingDialogState>();
+      dialogState?.updateMessage(next.message ?? _stageText(next.stage));
+    });
+
+    await ref.read(importProvider.notifier).importFile(filePath);
+
+    sub.close();
+    if (!context.mounted) return;
+
+    Navigator.of(context).pop(); // 关闭对话框
+
+    final state = ref.read(importProvider);
+    if (state.stage == ImportStage.done) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('导入成功：${state.totalCount} 条账单')),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('导入失败：${state.errorMessage ?? "未知错误"}')),
+      );
     }
+
+    ref.read(importProvider.notifier).reset();
+  }
+
+  String _stageText(ImportStage stage) {
+    switch (stage) {
+      case ImportStage.parsing:
+        return '正在解析文件...';
+      case ImportStage.aiProcessing:
+        return 'AI 智能分类中...';
+      case ImportStage.saving:
+        return '正在保存...';
+      case ImportStage.done:
+        return '导入完成';
+      case ImportStage.error:
+        return '导入失败';
+      default:
+        return '处理中...';
+    }
+  }
+}
+
+class _ImportLoadingDialog extends StatefulWidget {
+  const _ImportLoadingDialog();
+
+  @override
+  State<_ImportLoadingDialog> createState() => _ImportLoadingDialogState();
+}
+
+class _ImportLoadingDialogState extends State<_ImportLoadingDialog> {
+  String _message = '正在解析文件...';
+
+  void updateMessage(String msg) {
+    if (mounted) setState(() => _message = msg);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(
+              width: 40,
+              height: 40,
+              child: CircularProgressIndicator(
+                strokeWidth: 3,
+                color: AppColors.primary,
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              _message,
+              style: const TextStyle(
+                fontSize: 15,
+                color: AppColors.textPrimary,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

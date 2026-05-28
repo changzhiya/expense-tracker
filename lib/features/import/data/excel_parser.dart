@@ -318,7 +318,7 @@ class ExcelParser {
   /// 将 1900 年视为闰年，所以 1900-03-01 之后的日期需要减 1。
   static DateTime _excelSerialToDateTime(double serial) {
     // Excel 基准日期 1900-01-01，序列号 1
-    final excelEpoch = DateTime(1899, 12, 30);
+    final excelEpoch = DateTime(1899, 12, 31);
     final days = serial.toInt();
     final dayFraction = serial - days;
 

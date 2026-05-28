@@ -60,27 +60,30 @@ class ApiClient {
         final content = data['choices'][0]['message']['content'];
         print('[API] AI 回复: $content');
 
-        // 尝试解析 JSON 格式响应
+        // 尝试解析为 ChatResponse JSON（含 reply/is_tracking/bill_data 字段）
         try {
           final jsonContent = jsonDecode(content);
-          return ChatResponse.fromJson(jsonContent);
-        } catch (e) {
-          // 尝试从 markdown 代码块中提取 JSON
-          final jsonMatch = RegExp(r'```json\s*([\s\S]*?)\s*```').firstMatch(content);
-          if (jsonMatch != null) {
-            try {
-              final jsonContent = jsonDecode(jsonMatch.group(1)!);
-              return ChatResponse.fromJson(jsonContent);
-            } catch (_) {}
+          if (jsonContent is Map<String, dynamic> && jsonContent.containsKey('reply')) {
+            return ChatResponse.fromJson(jsonContent);
           }
+        } catch (_) {}
 
-          // 如果不是 JSON，作为普通文本回复处理
-          print('[API] 非 JSON 响应，作为普通文本处理');
-          return ChatResponse(
-            reply: content,
-            isTracking: false,
-          );
+        // 尝试从 markdown 代码块中提取 ChatResponse JSON
+        final jsonMatch = RegExp(r'```json\s*([\s\S]*?)\s*```').firstMatch(content);
+        if (jsonMatch != null) {
+          try {
+            final jsonContent = jsonDecode(jsonMatch.group(1)!);
+            if (jsonContent is Map<String, dynamic> && jsonContent.containsKey('reply')) {
+              return ChatResponse.fromJson(jsonContent);
+            }
+          } catch (_) {}
         }
+
+        // 其他所有情况，作为普通文本回复（AI 分类、闲聊等）
+        return ChatResponse(
+          reply: content,
+          isTracking: false,
+        );
       } else {
         print('[API] 错误响应: ${response.body}');
         throw Exception('API 请求失败 (${response.statusCode}): ${response.body}');
