@@ -332,19 +332,23 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
             onPressed: () async {
               final newName = controller.text.trim();
               if (newName.isNotEmpty && newName != cat.name) {
-                // 删除旧的，插入新的（简化实现）
                 final db = ref.read(databaseProvider);
                 final type = _type == TransactionType.expense ? 'expense' : 'income';
                 final customList = await db.getCustomCategories(type);
+                // 检查新名称是否已被其他自定义分类占用
+                final duplicate = customList.where((c) => c.name == newName);
+                if (duplicate.isNotEmpty) {
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('该分类名称已存在')),
+                    );
+                  }
+                  return;
+                }
+                // 按 ID 原地更新，保留事务中的分类引用
                 final match = customList.where((c) => c.name == cat.name);
                 if (match.isNotEmpty) {
-                  await db.deleteCustomCategory(match.first.id);
-                  await db.insertCustomCategory(
-                    name: newName,
-                    type: type,
-                    iconCode: cat.icon.codePoint,
-                    color: cat.color.value,
-                  );
+                  await db.updateCustomCategory(match.first.id, newName);
                 }
                 _loadCategories();
               }
@@ -445,6 +449,16 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
                 if (name.isEmpty) return;
                 final db = ref.read(databaseProvider);
                 final type = _type == TransactionType.expense ? 'expense' : 'income';
+                // 检查分类名是否已存在
+                final existing = await db.getCustomCategories(type);
+                if (existing.any((c) => c.name == name)) {
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('该分类名称已存在')),
+                    );
+                  }
+                  return;
+                }
                 await db.insertCustomCategory(
                   name: name,
                   type: type,

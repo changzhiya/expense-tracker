@@ -392,6 +392,14 @@ class AppDatabase {
     return result.first['id'] as int;
   }
 
+  /// 更新自定义分类名称。
+  Future<void> updateCustomCategory(int id, String newName) async {
+    final database = await db;
+    database.execute(
+      'UPDATE custom_categories SET name = ${_escape(newName)} WHERE id = ${_escape(id)};',
+    );
+  }
+
   /// 删除自定义分类。
   Future<void> deleteCustomCategory(int id) async {
     final database = await db;
