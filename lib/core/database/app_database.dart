@@ -357,4 +357,74 @@ class AppDatabase {
     final database = await db;
     database.execute('DELETE FROM chat_messages;');
   }
+
+  // ---------------------------------------------------------------------------
+  // CRUD – Custom Categories
+  // ---------------------------------------------------------------------------
+
+  /// 获取指定类型的自定义分类。
+  Future<List<CustomCategoryData>> getCustomCategories(String type) async {
+    final database = await db;
+    final result = database.select(
+      'SELECT * FROM custom_categories WHERE type = ${_escape(type)} ORDER BY sort_order ASC;',
+    );
+    return result.map((row) => CustomCategoryData.fromRow(row)).toList();
+  }
+
+  /// 插入自定义分类。返回新行 id。
+  Future<int> insertCustomCategory({
+    required String name,
+    required String type,
+    required int iconCode,
+    required int color,
+  }) async {
+    final database = await db;
+    database.execute('''
+      INSERT INTO custom_categories (name, type, icon_code, color)
+      VALUES (
+        ${_escape(name)},
+        ${_escape(type)},
+        ${_escape(iconCode)},
+        ${_escape(color)}
+      );
+    ''');
+    final result = database.select('SELECT last_insert_rowid() AS id;');
+    return result.first['id'] as int;
+  }
+
+  /// 删除自定义分类。
+  Future<void> deleteCustomCategory(int id) async {
+    final database = await db;
+    database.execute('DELETE FROM custom_categories WHERE id = ${_escape(id)};');
+  }
+}
+
+/// 自定义分类数据类。
+class CustomCategoryData {
+  final int id;
+  final String name;
+  final String type;
+  final int iconCode;
+  final int color;
+  final int sortOrder;
+
+  CustomCategoryData({
+    required this.id,
+    required this.name,
+    required this.type,
+    required this.iconCode,
+    required this.color,
+    required this.sortOrder,
+  });
+
+  factory CustomCategoryData.fromRow(Map<String, dynamic> row) {
+    return CustomCategoryData(
+      id: row['id'] as int,
+      name: row['name'] as String,
+      type: row['type'] as String,
+      iconCode: row['icon_code'] as int,
+      color: row['color'] as int,
+      sortOrder: row['sort_order'] as int,
+    );
+  }
 }

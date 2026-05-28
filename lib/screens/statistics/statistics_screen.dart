@@ -396,7 +396,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
   }
 
   Widget _getCategoryIcon(String category) {
-    final allCategories = [...expenseCategories, ...incomeCategories];
+    final allCategories = [...defaultExpenseCategories, ...defaultIncomeCategories];
     final config = allCategories.firstWhere(
       (c) => c.name == category,
       orElse: () => const CategoryConfig('其他', Icons.more_horiz, Color(0xFFA89888)),
@@ -405,7 +405,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
   }
 
   Color _getCategoryColor(String category) {
-    final allCategories = [...expenseCategories, ...incomeCategories];
+    final allCategories = [...defaultExpenseCategories, ...defaultIncomeCategories];
     final config = allCategories.firstWhere(
       (c) => c.name == category,
       orElse: () => const CategoryConfig('其他', Icons.more_horiz, Color(0xFFA89888)),

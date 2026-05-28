@@ -354,7 +354,7 @@ class _HomeContentState extends ConsumerState<_HomeContent> {
   }
 
   Widget _buildTransactionItemFromData(TransactionData t) {
-    final allCategories = [...expenseCategories, ...incomeCategories];
+    final allCategories = [...defaultExpenseCategories, ...defaultIncomeCategories];
     final config = allCategories.firstWhere(
       (c) => c.name == t.category,
       orElse: () => const CategoryConfig('其他', Icons.more_horiz, Color(0xFFA89888)),

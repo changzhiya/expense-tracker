@@ -20,6 +20,14 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
   final _amountController = TextEditingController();
   final _titleController = TextEditingController();
   DateTime _selectedDate = DateTime.now();
+  List<CategoryConfig> _categories = [];
+  bool _isLoadingCategories = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCategories();
+  }
 
   @override
   void dispose() {
@@ -28,12 +36,33 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
     super.dispose();
   }
 
+  Future<void> _loadCategories() async {
+    setState(() => _isLoadingCategories = true);
+    final db = ref.read(databaseProvider);
+    final type = _type == TransactionType.expense ? 'expense' : 'income';
+    final categories = await getAllCategories(type, db);
+    if (mounted) {
+      setState(() {
+        _categories = categories;
+        _isLoadingCategories = false;
+        // 确保当前选中的分类在列表中
+        if (!_categories.any((c) => c.name == _category)) {
+          _category = _categories.isNotEmpty ? _categories.first.name : '';
+        }
+      });
+    }
+  }
+
+  void _switchType(TransactionType type) {
+    setState(() {
+      _type = type;
+      _category = type == TransactionType.expense ? '餐饮美食' : '工资薪水';
+    });
+    _loadCategories();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final categories = _type == TransactionType.expense
-        ? expenseCategories
-        : incomeCategories;
-
     return Container(
       height: MediaQuery.of(context).size.height * 0.6,
       decoration: const BoxDecoration(
@@ -72,42 +101,75 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
               child: Column(
                 children: [
                   // 分类选择
-                  SizedBox(
-                    height: 120,
-                    child: GridView.builder(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 4,
-                        childAspectRatio: 1,
-                      ),
-                      itemCount: categories.length,
-                      itemBuilder: (context, index) {
-                        final cat = categories[index];
-                        final isSelected = _category == cat.name;
-                        return GestureDetector(
-                          onTap: () => setState(() => _category = cat.name),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                cat.icon,
-                                color: isSelected ? AppColors.primary : AppColors.textMuted,
-                                size: 28,
+                  if (_isLoadingCategories)
+                    const SizedBox(
+                      height: 120,
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else
+                    SizedBox(
+                      height: 120,
+                      child: GridView.builder(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 4,
+                          childAspectRatio: 1,
+                        ),
+                        itemCount: _categories.length + 1, // +1 for add button
+                        itemBuilder: (context, index) {
+                          if (index == _categories.length) {
+                            // 添加分类按钮
+                            return GestureDetector(
+                              onTap: _showAddCategoryDialog,
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Container(
+                                    width: 28,
+                                    height: 28,
+                                    decoration: BoxDecoration(
+                                      border: Border.all(color: AppColors.textMuted),
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                    child: const Icon(Icons.add, color: AppColors.textMuted, size: 20),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  const Text(
+                                    '添加',
+                                    style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                cat.name,
-                                style: TextStyle(
-                                  fontSize: 11,
+                            );
+                          }
+
+                          final cat = _categories[index];
+                          final isSelected = _category == cat.name;
+                          return GestureDetector(
+                            onTap: () => setState(() => _category = cat.name),
+                            onLongPress: () => _showCategoryOptions(cat),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  cat.icon,
                                   color: isSelected ? AppColors.primary : AppColors.textMuted,
+                                  size: 28,
                                 ),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
+                                const SizedBox(height: 4),
+                                Text(
+                                  cat.name,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: isSelected ? AppColors.primary : AppColors.textMuted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
                     ),
-                  ),
 
                   // 金额输入
                   Padding(
@@ -191,12 +253,7 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
   Widget _buildToggleButton(String label, TransactionType type) {
     final isSelected = _type == type;
     return GestureDetector(
-      onTap: () {
-        setState(() {
-          _type = type;
-          _category = type == TransactionType.expense ? '餐饮美食' : '工资薪水';
-        });
-      },
+      onTap: () => _switchType(type),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
         decoration: BoxDecoration(
@@ -209,6 +266,197 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
             color: isSelected ? Colors.white : AppColors.textSecondary,
             fontWeight: FontWeight.w500,
           ),
+        ),
+      ),
+    );
+  }
+
+  void _showCategoryOptions(CategoryConfig cat) {
+    // 检查是否为默认分类（不可删除）
+    final type = _type == TransactionType.expense ? 'expense' : 'income';
+    final defaults = type == 'expense' ? defaultExpenseCategories : defaultIncomeCategories;
+    final isDefault = defaults.any((d) => d.name == cat.name);
+
+    showModalBottomSheet(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.edit),
+              title: const Text('编辑名称'),
+              onTap: () {
+                Navigator.pop(context);
+                _showEditCategoryDialog(cat);
+              },
+            ),
+            if (!isDefault)
+              ListTile(
+                leading: const Icon(Icons.delete, color: AppColors.pink),
+                title: const Text('删除分类', style: TextStyle(color: AppColors.pink)),
+                onTap: () async {
+                  Navigator.pop(context);
+                  final db = ref.read(databaseProvider);
+                  // 查找自定义分类 ID
+                  final customList = await db.getCustomCategories(type);
+                  final match = customList.where((c) => c.name == cat.name);
+                  if (match.isNotEmpty) {
+                    await db.deleteCustomCategory(match.first.id);
+                    _loadCategories();
+                  }
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showEditCategoryDialog(CategoryConfig cat) {
+    final controller = TextEditingController(text: cat.name);
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('编辑分类名称'),
+        content: TextField(
+          controller: controller,
+          decoration: const InputDecoration(hintText: '输入分类名称'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () async {
+              final newName = controller.text.trim();
+              if (newName.isNotEmpty && newName != cat.name) {
+                // 删除旧的，插入新的（简化实现）
+                final db = ref.read(databaseProvider);
+                final type = _type == TransactionType.expense ? 'expense' : 'income';
+                final customList = await db.getCustomCategories(type);
+                final match = customList.where((c) => c.name == cat.name);
+                if (match.isNotEmpty) {
+                  await db.deleteCustomCategory(match.first.id);
+                  await db.insertCustomCategory(
+                    name: newName,
+                    type: type,
+                    iconCode: cat.icon.codePoint,
+                    color: cat.color.value,
+                  );
+                }
+                _loadCategories();
+              }
+              if (mounted) Navigator.pop(context);
+            },
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showAddCategoryDialog() {
+    final nameController = TextEditingController();
+    int selectedIconIndex = 0;
+    int selectedColorIndex = 0;
+
+    showDialog(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('添加分类'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: nameController,
+                  decoration: const InputDecoration(hintText: '输入分类名称'),
+                ),
+                const SizedBox(height: 16),
+                const Text('选择图标', style: TextStyle(fontWeight: FontWeight.w500)),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: List.generate(availableIcons.length, (index) {
+                    final isSelected = selectedIconIndex == index;
+                    return GestureDetector(
+                      onTap: () => setDialogState(() => selectedIconIndex = index),
+                      child: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? AppColors.primary.withOpacity(0.2)
+                              : AppColors.background,
+                          borderRadius: BorderRadius.circular(8),
+                          border: isSelected
+                              ? Border.all(color: AppColors.primary, width: 2)
+                              : null,
+                        ),
+                        child: Icon(
+                          availableIcons[index],
+                          color: isSelected ? AppColors.primary : AppColors.textMuted,
+                          size: 22,
+                        ),
+                      ),
+                    );
+                  }),
+                ),
+                const SizedBox(height: 16),
+                const Text('选择颜色', style: TextStyle(fontWeight: FontWeight.w500)),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: List.generate(availableColors.length, (index) {
+                    final isSelected = selectedColorIndex == index;
+                    return GestureDetector(
+                      onTap: () => setDialogState(() => selectedColorIndex = index),
+                      child: Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: availableColors[index],
+                          shape: BoxShape.circle,
+                          border: isSelected
+                              ? Border.all(color: AppColors.primary, width: 3)
+                              : null,
+                        ),
+                      ),
+                    );
+                  }),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () async {
+                final name = nameController.text.trim();
+                if (name.isEmpty) return;
+                final db = ref.read(databaseProvider);
+                final type = _type == TransactionType.expense ? 'expense' : 'income';
+                await db.insertCustomCategory(
+                  name: name,
+                  type: type,
+                  iconCode: availableIcons[selectedIconIndex].codePoint,
+                  color: availableColors[selectedColorIndex].value,
+                );
+                if (mounted) Navigator.pop(context);
+                _loadCategories();
+              },
+              child: const Text('添加'),
+            ),
+          ],
         ),
       ),
     );
