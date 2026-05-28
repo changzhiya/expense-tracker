@@ -98,24 +98,25 @@ class SettingsScreen extends ConsumerWidget {
   Future<void> _importFile(BuildContext context, WidgetRef ref) async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
-      allowedExtensions: ['csv'],
+      allowedExtensions: ['csv', 'xlsx', 'xls'],
     );
 
     if (result != null && result.files.single.path != null) {
-      final importResult = await ref.read(importProvider.notifier).importFile(
+      await ref.read(importProvider.notifier).importFile(
         result.files.single.path!,
       );
 
       if (context.mounted) {
-        if (importResult != null) {
+        final state = ref.read(importProvider);
+        if (state.stage == ImportStage.done) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('导入成功：${importResult.transactions.length} 条账单'),
+              content: Text('导入成功：${state.totalCount} 条账单'),
             ),
           );
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('导入失败，请检查文件格式')),
+            SnackBar(content: Text('导入失败：${state.errorMessage ?? "未知错误"}')),
           );
         }
       }
