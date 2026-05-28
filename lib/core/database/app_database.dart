@@ -97,6 +97,43 @@ class AppDatabase {
         created_at TEXT    NOT NULL DEFAULT (datetime('now'))
       );
     ''');
+
+    // 新增：预算表
+    database.execute('''
+      CREATE TABLE IF NOT EXISTS budgets (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        year_month TEXT    NOT NULL UNIQUE,
+        amount     REAL    NOT NULL,
+        created_at TEXT    NOT NULL DEFAULT (datetime('now'))
+      );
+    ''');
+
+    // 新增：聊天记录表
+    database.execute('''
+      CREATE TABLE IF NOT EXISTS chat_messages (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        role        TEXT    NOT NULL,
+        content     TEXT    NOT NULL,
+        is_tracking INTEGER NOT NULL DEFAULT 0,
+        created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
+      );
+    ''');
+
+    // 新增：自定义分类表
+    database.execute('''
+      CREATE TABLE IF NOT EXISTS custom_categories (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        name       TEXT    NOT NULL,
+        type       TEXT    NOT NULL,
+        icon_code  INTEGER NOT NULL,
+        color      INTEGER NOT NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT    NOT NULL DEFAULT (datetime('now'))
+      );
+    ''');
+
+    // 自动清理 30 天前的聊天记录
+    database.execute("DELETE FROM chat_messages WHERE created_at < datetime('now', '-30 days');");
   }
 
   // ---------------------------------------------------------------------------
