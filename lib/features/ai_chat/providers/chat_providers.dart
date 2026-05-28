@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/database/app_database.dart' show ChatMessageData;
 import '../../../core/network/api_client.dart';
 import '../../../screens/settings/ai_config_screen.dart';
 import '../../transactions/providers/transaction_providers.dart';
@@ -44,7 +45,7 @@ final chatProvider =
 });
 
 // ---------------------------------------------------------------------------
-// Chat UI message model – differs from ApiChatMessage (adds id / timestamp).
+// Chat UI message model
 // ---------------------------------------------------------------------------
 
 class ChatUiMessage {
@@ -71,7 +72,21 @@ class ChatNotifier extends StateNotifier<List<ChatUiMessage>> {
   final ChatRepository _repository;
   final Ref _ref;
 
-  ChatNotifier(this._repository, this._ref) : super([]);
+  ChatNotifier(this._repository, this._ref) : super([]) {
+    _loadMessages();
+  }
+
+  /// 从数据库加载最近的聊天消息。
+  Future<void> _loadMessages() async {
+    final messages = await _repository.loadRecentMessages();
+    state = messages.map((ChatMessageData m) => ChatUiMessage(
+      id: m.id.toString(),
+      role: m.role,
+      content: m.content,
+      timestamp: m.createdAt,
+      isTracking: m.isTracking,
+    )).toList();
+  }
 
   Future<void> sendMessage(String text) async {
     if (text.trim().isEmpty) return;
@@ -84,6 +99,12 @@ class ChatNotifier extends StateNotifier<List<ChatUiMessage>> {
       timestamp: DateTime.now(),
     );
     state = [...state, userMessage];
+
+    // 持久化用户消息
+    await _repository.saveChatMessage(
+      role: 'user',
+      content: text.trim(),
+    );
 
     try {
       // Build the API message list (role + content only).
@@ -104,6 +125,13 @@ class ChatNotifier extends StateNotifier<List<ChatUiMessage>> {
       );
       state = [...state, aiMessage];
 
+      // 持久化 AI 回复
+      await _repository.saveChatMessage(
+        role: 'assistant',
+        content: response.reply,
+        isTracking: response.isTracking,
+      );
+
       // If the AI identified a bill, persist it.
       if (response.isTracking && response.billData != null) {
         await _repository.saveBillData(response.billData!);
@@ -121,6 +149,12 @@ class ChatNotifier extends StateNotifier<List<ChatUiMessage>> {
           timestamp: DateTime.now(),
         );
         state = [...state, systemMessage];
+
+        // 持久化系统消息
+        await _repository.saveChatMessage(
+          role: 'system',
+          content: '已自动为您记录一笔账单',
+        );
       }
     } catch (e) {
       String errorMsg;
@@ -139,7 +173,6 @@ class ChatNotifier extends StateNotifier<List<ChatUiMessage>> {
       } else if (errStr.contains('HandshakeException') || errStr.contains('SSL')) {
         errorMsg = 'SSL 连接失败，请检查 API 地址是否使用 https';
       } else {
-        // 显示更详细的错误信息
         errorMsg = '错误: ${errStr.length > 150 ? errStr.substring(0, 150) + '...' : errStr}';
       }
 
@@ -150,10 +183,17 @@ class ChatNotifier extends StateNotifier<List<ChatUiMessage>> {
         timestamp: DateTime.now(),
       );
       state = [...state, errorMessage];
+
+      // 持久化错误消息
+      await _repository.saveChatMessage(
+        role: 'system',
+        content: errorMsg,
+      );
     }
   }
 
-  void clearChat() {
+  Future<void> clearChat() async {
     state = [];
+    await _repository.clearHistory();
   }
 }

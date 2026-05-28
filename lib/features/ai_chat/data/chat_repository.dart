@@ -27,4 +27,27 @@ class ChatRepository {
       source: 'ai_chat',
     );
   }
+
+  /// 保存一条聊天消息到数据库。
+  Future<int> saveChatMessage({
+    required String role,
+    required String content,
+    bool isTracking = false,
+  }) {
+    return _db.insertChatMessage(
+      role: role,
+      content: content,
+      isTracking: isTracking,
+    );
+  }
+
+  /// 加载最近的聊天消息。
+  Future<List<ChatMessageData>> loadRecentMessages({int limit = 100}) {
+    return _db.getChatMessages(limit: limit);
+  }
+
+  /// 清空聊天记录。
+  Future<void> clearHistory() {
+    return _db.deleteAllChatMessages();
+  }
 }

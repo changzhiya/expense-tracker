@@ -53,6 +53,33 @@ class MonthlyStats {
   const MonthlyStats({required this.income, required this.expense});
 }
 
+/// Data class returned by chat message queries.
+class ChatMessageData {
+  final int id;
+  final String role;
+  final String content;
+  final bool isTracking;
+  final DateTime createdAt;
+
+  ChatMessageData({
+    required this.id,
+    required this.role,
+    required this.content,
+    required this.isTracking,
+    required this.createdAt,
+  });
+
+  factory ChatMessageData.fromRow(Map<String, dynamic> row) {
+    return ChatMessageData(
+      id: row['id'] as int,
+      role: row['role'] as String,
+      content: row['content'] as String,
+      isTracking: (row['is_tracking'] as int) == 1,
+      createdAt: DateTime.parse(row['created_at'] as String),
+    );
+  }
+}
+
 /// Local SQLite database using sqlite3 package.
 class AppDatabase {
   Database? _database;
@@ -287,5 +314,43 @@ class AppDatabase {
     final database = await db;
     final result = database.select('SELECT year_month, amount FROM budgets ORDER BY year_month DESC;');
     return {for (final row in result) row['year_month'] as String: (row['amount'] as num).toDouble()};
+  }
+
+  // ---------------------------------------------------------------------------
+  // CRUD – Chat Messages
+  // ---------------------------------------------------------------------------
+
+  /// 插入一条聊天消息。返回新行 id。
+  Future<int> insertChatMessage({
+    required String role,
+    required String content,
+    bool isTracking = false,
+  }) async {
+    final database = await db;
+    database.execute('''
+      INSERT INTO chat_messages (role, content, is_tracking)
+      VALUES (
+        ${_escape(role)},
+        ${_escape(content)},
+        ${_escape(isTracking ? 1 : 0)}
+      );
+    ''');
+    final result = database.select('SELECT last_insert_rowid() AS id;');
+    return result.first['id'] as int;
+  }
+
+  /// 获取最近的聊天消息（按时间正序）。
+  Future<List<ChatMessageData>> getChatMessages({int limit = 100}) async {
+    final database = await db;
+    final result = database.select(
+      'SELECT * FROM chat_messages ORDER BY created_at DESC LIMIT ${_escape(limit)};',
+    );
+    return result.reversed.map((row) => ChatMessageData.fromRow(row)).toList();
+  }
+
+  /// 清空所有聊天消息。
+  Future<void> deleteAllChatMessages() async {
+    final database = await db;
+    database.execute('DELETE FROM chat_messages;');
   }
 }
