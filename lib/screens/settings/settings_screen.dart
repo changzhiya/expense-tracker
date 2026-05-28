@@ -39,7 +39,7 @@ class SettingsScreen extends ConsumerWidget {
                 _buildMenuItem(
                   icon: Icons.file_upload,
                   title: '导入账单',
-                  subtitle: '支持微信、支付宝 CSV 文件',
+                  subtitle: '支持微信、支付宝 CSV/Excel 文件',
                   onTap: () => _importFile(context, ref),
                 ),
 
