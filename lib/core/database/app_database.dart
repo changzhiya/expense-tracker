@@ -83,6 +83,7 @@ class ChatMessageData {
 /// Local SQLite database using sqlite3 package.
 class AppDatabase {
   Database? _database;
+  bool _initialized = false;
 
   Future<Database> get db async {
     if (_database != null) return _database!;
@@ -90,7 +91,10 @@ class AppDatabase {
     final file = File(p.join(dbFolder.path, 'expense_tracker.sqlite'));
     _database = sqlite3.open(file.path);
     _database!.execute('PRAGMA journal_mode=WAL;');
-    await initialize();
+    if (!_initialized) {
+      await initialize();
+      _initialized = true;
+    }
     return _database!;
   }
 
@@ -343,7 +347,7 @@ class AppDatabase {
   Future<List<ChatMessageData>> getChatMessages({int limit = 100}) async {
     final database = await db;
     final result = database.select(
-      'SELECT * FROM chat_messages ORDER BY created_at DESC LIMIT ${_escape(limit)};',
+      'SELECT * FROM chat_messages ORDER BY created_at DESC LIMIT $limit;',
     );
     return result.reversed.map((row) => ChatMessageData.fromRow(row)).toList();
   }

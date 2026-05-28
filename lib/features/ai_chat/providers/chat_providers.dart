@@ -78,14 +78,18 @@ class ChatNotifier extends StateNotifier<List<ChatUiMessage>> {
 
   /// 从数据库加载最近的聊天消息。
   Future<void> _loadMessages() async {
-    final messages = await _repository.loadRecentMessages();
-    state = messages.map((ChatMessageData m) => ChatUiMessage(
-      id: m.id.toString(),
-      role: m.role,
-      content: m.content,
-      timestamp: m.createdAt,
-      isTracking: m.isTracking,
-    )).toList();
+    try {
+      final messages = await _repository.loadRecentMessages();
+      state = messages.map((ChatMessageData m) => ChatUiMessage(
+        id: m.id.toString(),
+        role: m.role,
+        content: m.content,
+        timestamp: m.createdAt,
+        isTracking: m.isTracking,
+      )).toList();
+    } catch (e) {
+      // 数据库读取失败时保持空状态
+    }
   }
 
   Future<void> sendMessage(String text) async {
@@ -183,12 +187,6 @@ class ChatNotifier extends StateNotifier<List<ChatUiMessage>> {
         timestamp: DateTime.now(),
       );
       state = [...state, errorMessage];
-
-      // 持久化错误消息
-      await _repository.saveChatMessage(
-        role: 'system',
-        content: errorMsg,
-      );
     }
   }
 
