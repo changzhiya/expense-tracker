@@ -22,7 +22,11 @@ class CsvParser {
     } else if (content.contains('支付宝') || content.contains('交易号')) {
       return _parseAlipay(content);
     } else {
-      throw UnsupportedFileException('无法识别的账单格式');
+      throw UnsupportedFileException(
+        '无法识别的 CSV 账单格式。'
+        '请确认文件是微信或支付宝导出的账单。\n'
+        '文件前200字符: ${content.substring(0, content.length > 200 ? 200 : content.length)}',
+      );
     }
   }
 
@@ -137,6 +141,7 @@ class ParsedTransaction {
   final double amount;
   final String type;
   final String source;
+  final String category;
 
   ParsedTransaction({
     required this.time,
@@ -144,6 +149,7 @@ class ParsedTransaction {
     required this.amount,
     required this.type,
     required this.source,
+    this.category = '其他',
   });
 }
 
@@ -162,4 +168,7 @@ class ImportResult {
 class UnsupportedFileException implements Exception {
   final String message;
   UnsupportedFileException(this.message);
+
+  @override
+  String toString() => 'UnsupportedFileException: $message';
 }

@@ -39,14 +39,26 @@ ${buffer.toString()}
         ],
       );
 
+      print('[AiCategoryService] AI 回复长度: ${response.reply.length}');
+
       // 解析 AI 返回的 JSON
       final jsonContent = _extractJson(response.reply);
-      if (jsonContent == null) return null;
+      if (jsonContent == null) {
+        print('[AiCategoryService] 无法提取 JSON');
+        return null;
+      }
+
+      print('[AiCategoryService] 提取的 JSON: ${jsonContent.substring(0, jsonContent.length > 200 ? 200 : jsonContent.length)}');
 
       final data = jsonDecode(jsonContent);
       final categories = data['categories'] as List?;
 
-      if (categories == null) return null;
+      if (categories == null) {
+        print('[AiCategoryService] categories 字段为空');
+        return null;
+      }
+
+      print('[AiCategoryService] categories 数量: ${categories.length}');
 
       final result = <int, String>{};
       for (final item in categories) {
@@ -57,8 +69,10 @@ ${buffer.toString()}
         }
       }
 
+      print('[AiCategoryService] 解析成功，分类数: ${result.length}');
       return result;
     } catch (e) {
+      print('[AiCategoryService] AI 调用失败: $e');
       // AI 调用失败，返回 null 让调用方回退
       return null;
     }

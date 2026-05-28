@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
+import '../../features/ai_chat/providers/chat_providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/settings/settings_service.dart';
 
@@ -60,6 +61,11 @@ class _AiConfigScreenState extends ConsumerState<AiConfigScreen> {
     settings.apiUrl = _urlController.text.trim();
     settings.apiKey = _keyController.text.trim();
     settings.model = _modelController.text.trim();
+
+    // 刷新 provider，让 apiClientProvider 和 chatRepositoryProvider 使用新的配置
+    ref.invalidate(settingsServiceProvider);
+    ref.invalidate(apiClientProvider);
+    ref.invalidate(chatRepositoryProvider);
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(

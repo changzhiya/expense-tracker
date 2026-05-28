@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 
@@ -33,6 +34,7 @@ class ApiClient {
       final url = '$_baseUrl/chat/completions';
       print('[API] 请求地址: $url');
       print('[API] 模型: $_model');
+      print('[API] API Key 长度: ${_apiKey.length}');
 
       final response = await _client.post(
         Uri.parse(url),
@@ -48,9 +50,10 @@ class ApiClient {
           ],
           'temperature': 0.7,
         }),
-      );
+      ).timeout(const Duration(seconds: 120));
 
       print('[API] 响应状态码: ${response.statusCode}');
+      print('[API] 响应长度: ${response.body.length}');
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
