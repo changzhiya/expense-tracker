@@ -399,7 +399,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
     final allCategories = [...defaultExpenseCategories, ...defaultIncomeCategories];
     final config = allCategories.firstWhere(
       (c) => c.name == category,
-      orElse: () => const CategoryConfig('其他', Icons.more_horiz, Color(0xFFA89888)),
+      orElse: () => CategoryConfig.fallback(category),
     );
     return Icon(config.icon, color: config.color, size: 18);
   }
@@ -408,7 +408,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
     final allCategories = [...defaultExpenseCategories, ...defaultIncomeCategories];
     final config = allCategories.firstWhere(
       (c) => c.name == category,
-      orElse: () => const CategoryConfig('其他', Icons.more_horiz, Color(0xFFA89888)),
+      orElse: () => CategoryConfig.fallback(category),
     );
     return config.color;
   }

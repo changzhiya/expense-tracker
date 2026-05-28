@@ -7,6 +7,12 @@ class CategoryConfig {
   final Color color;
 
   const CategoryConfig(this.name, this.icon, this.color);
+
+  /// 为未在默认列表中找到的分类（如自定义分类）生成一个合理的回退配置。
+  static CategoryConfig fallback(String name) {
+    final colorIndex = name.hashCode.abs() % availableColors.length;
+    return CategoryConfig(name, Icons.label, availableColors[colorIndex]);
+  }
 }
 
 // 默认支出分类

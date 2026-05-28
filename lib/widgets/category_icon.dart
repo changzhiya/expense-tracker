@@ -16,7 +16,7 @@ class CategoryIcon extends StatelessWidget {
     final allCategories = [...defaultExpenseCategories, ...defaultIncomeCategories];
     final category = allCategories.firstWhere(
       (c) => c.name == categoryName,
-      orElse: () => const CategoryConfig('其他', Icons.more_horiz, Color(0xFFA89888)),
+      orElse: () => CategoryConfig.fallback(categoryName),
     );
 
     return Container(
