@@ -31,7 +31,9 @@ lib/
 │   ├── ai_chat/            # AI 聊天模块
 │   │   ├── data/           # ChatRepository
 │   │   └── providers/      # chat_providers.dart
-│   ├── import/             # CSV 导入功能
+│   ├── import/             # CSV/Excel 导入（AI 自动分类）
+│   │   ├── data/           # ImportRepository, ExcelParser, CsvParser, TextExtractor, AiImportService, AiCategoryService
+│   │   └── providers/      # import_providers.dart
 │   ├── statistics/         # 统计分析模块
 │   │   ├── data/           # StatisticsRepository
 │   │   └── providers/      # statistics_providers.dart
@@ -108,6 +110,7 @@ lib/
 - [x] 预算管理（圆形进度条）
 - [x] 首页时间筛选（今天/本周/本月）
 - [x] 所有页面数据实时更新
+- [x] Excel/CSV 导入（支持微信/支付宝账单，AI 自动分类）
 
 ## User Preferences
 
