@@ -257,4 +257,35 @@ class AppDatabase {
     );
     return 1;
   }
+
+  // ---------------------------------------------------------------------------
+  // CRUD – Budgets
+  // ---------------------------------------------------------------------------
+
+  /// 获取指定月份的预算金额。
+  Future<double?> getBudget(String yearMonth) async {
+    final database = await db;
+    final result = database.select(
+      'SELECT amount FROM budgets WHERE year_month = ${_escape(yearMonth)};',
+    );
+    if (result.isEmpty) return null;
+    return (result.first['amount'] as num).toDouble();
+  }
+
+  /// 插入或更新指定月份的预算（UPSERT）。
+  Future<void> setBudget(String yearMonth, double amount) async {
+    final database = await db;
+    database.execute('''
+      INSERT INTO budgets (year_month, amount)
+      VALUES (${_escape(yearMonth)}, ${_escape(amount)})
+      ON CONFLICT(year_month) DO UPDATE SET amount = ${_escape(amount)};
+    ''');
+  }
+
+  /// 获取所有月份的预算。
+  Future<Map<String, double>> getAllBudgets() async {
+    final database = await db;
+    final result = database.select('SELECT year_month, amount FROM budgets ORDER BY year_month DESC;');
+    return {for (final row in result) row['year_month'] as String: (row['amount'] as num).toDouble()};
+  }
 }
