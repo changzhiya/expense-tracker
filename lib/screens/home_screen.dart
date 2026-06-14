@@ -4,6 +4,8 @@ import '../core/theme/app_colors.dart';
 import '../core/constants/categories.dart';
 import '../core/database/app_database.dart';
 import '../features/transactions/providers/transaction_providers.dart';
+import '../features/statistics/providers/statistics_providers.dart';
+import '../features/import/providers/import_providers.dart';
 import '../widgets/bottom_nav_bar.dart';
 import '../widgets/add_transaction_sheet.dart';
 import 'ai_chat/chat_screen.dart';
@@ -68,17 +70,270 @@ class _HomeContent extends ConsumerStatefulWidget {
 class _HomeContentState extends ConsumerState<_HomeContent> {
   int _selectedPeriod = 0; // 0: 今天, 1: 本周, 2: 本月
   late DateTime _selectedDate;
+  List<TransactionData> _transactions = [];
+  bool _isLoading = true;
+
+  // 多选模式
+  bool _isMultiSelectMode = false;
+  final Set<int> _selectedIds = {};
+
+  // 动画列表 key
+  final GlobalKey<AnimatedListState> _listKey = GlobalKey<AnimatedListState>();
 
   @override
   void initState() {
     super.initState();
     _selectedDate = DateTime.now();
+    _loadTransactions();
+  }
+
+  Future<void> _refreshData() async {
+    _refreshStats();
+    await _loadTransactions();
+  }
+
+  Future<void> _loadTransactions() async {
+    setState(() => _isLoading = true);
+    final repository = ref.read(transactionRepositoryProvider);
+    final selectedDate = _selectedDate;
+
+    List<TransactionData> transactions;
+    switch (_selectedPeriod) {
+      case 0: // 今天
+        final start = DateTime(selectedDate.year, selectedDate.month, selectedDate.day);
+        final end = DateTime(selectedDate.year, selectedDate.month, selectedDate.day, 23, 59, 59);
+        transactions = await repository.getTransactions(startTime: start, endTime: end);
+        break;
+      case 1: // 本周
+        final weekStart = selectedDate.subtract(Duration(days: selectedDate.weekday - 1));
+        final normalizedWeekStart = DateTime(weekStart.year, weekStart.month, weekStart.day);
+        final weekEnd = normalizedWeekStart.add(const Duration(days: 6, hours: 23, minutes: 59, seconds: 59));
+        transactions = await repository.getTransactions(startTime: normalizedWeekStart, endTime: weekEnd);
+        break;
+      case 2: // 本月
+        final start = DateTime(selectedDate.year, selectedDate.month, 1);
+        final end = DateTime(selectedDate.year, selectedDate.month + 1, 0, 23, 59, 59);
+        transactions = await repository.getTransactions(startTime: start, endTime: end);
+        break;
+      default:
+        transactions = [];
+    }
+
+    if (mounted) {
+      setState(() {
+        _transactions = transactions;
+        _isLoading = false;
+      });
+    }
+  }
+
+  void _toggleMultiSelectMode() {
+    setState(() {
+      _isMultiSelectMode = !_isMultiSelectMode;
+      if (!_isMultiSelectMode) {
+        _selectedIds.clear();
+      }
+    });
+  }
+
+  void _toggleSelection(int id) {
+    setState(() {
+      if (_selectedIds.contains(id)) {
+        _selectedIds.remove(id);
+      } else {
+        _selectedIds.add(id);
+      }
+    });
+  }
+
+  void _selectAll() {
+    setState(() {
+      if (_selectedIds.length == _transactions.length) {
+        _selectedIds.clear();
+      } else {
+        _selectedIds.clear();
+        _selectedIds.addAll(_transactions.map((t) => t.id));
+      }
+    });
+  }
+
+  // 骨架屏加载占位
+  Widget _buildSkeletonList() {
+    return ListView.builder(
+      itemCount: 5,
+      padding: EdgeInsets.zero,
+      physics: const NeverScrollableScrollPhysics(),
+      itemBuilder: (context, index) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            children: [
+              // 图标占位
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: Colors.grey[200],
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      height: 16,
+                      width: 120,
+                      decoration: BoxDecoration(
+                        color: Colors.grey[200],
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Container(
+                      height: 12,
+                      width: 80,
+                      decoration: BoxDecoration(
+                        color: Colors.grey[200],
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                height: 16,
+                width: 60,
+                decoration: BoxDecoration(
+                  color: Colors.grey[200],
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  // 带动画的删除单条记录
+  void _deleteWithAnimation(int index, TransactionData item) {
+    _listKey.currentState?.removeItem(
+      index,
+      (context, animation) => SizeTransition(
+        sizeFactor: animation,
+        child: FadeTransition(
+          opacity: animation,
+          child: _buildTransactionItemFromData(item),
+        ),
+      ),
+      duration: const Duration(milliseconds: 300),
+    );
+  }
+
+  Future<void> _deleteSelected() async {
+    if (_selectedIds.isEmpty) return;
+
+    final count = _selectedIds.length;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('批量删除'),
+        content: Text('确定要删除选中的 $count 条记录吗？'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    // 先保存要删除的 ID 列表
+    final idsToDelete = Set<int>.from(_selectedIds);
+    _selectedIds.clear();
+    _isMultiSelectMode = false;
+
+    // 从后往前删除，保持索引有效
+    final itemsToRemove = _transactions
+        .asMap()
+        .entries
+        .where((e) => idsToDelete.contains(e.value.id))
+        .toList()
+        .reversed;
+
+    for (final entry in itemsToRemove) {
+      final item = entry.value;
+      _transactions.removeAt(entry.key);
+      _deleteWithAnimation(entry.key, item);
+    }
+
+    // 从数据库删除
+    final repository = ref.read(transactionRepositoryProvider);
+    for (final id in idsToDelete) {
+      await repository.deleteTransaction(id);
+    }
+
+    // 刷新统计数据
+    _refreshStats();
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('已删除 $count 条记录')),
+      );
+    }
+  }
+
+  void _refreshStats() {
+    // 刷新首页统计数据
+    ref.invalidate(todayStatsProvider);
+    ref.invalidate(monthlyStatsProvider);
+    ref.invalidate(weekStatsProvider2);
+
+    // 刷新统计页面数据
+    ref.invalidate(weekStatsProvider);
+    ref.invalidate(monthStatsProvider);
+    ref.invalidate(yearStatsProvider);
+    ref.invalidate(yearlyStatsProvider);
+    ref.invalidate(monthlyStatsByDateProvider);
   }
 
   @override
   Widget build(BuildContext context) {
-    final transactionsAsync = ref.watch(_currentTransactionsProvider);
     final statsAsync = ref.watch(_currentStatsProvider);
+
+    // 监听导入状态，导入完成后刷新数据
+    ref.listen<ImportState>(importProvider, (prev, next) {
+      if (next.stage == ImportStage.done && prev?.stage != ImportStage.done) {
+        _loadTransactions();
+        _refreshStats();
+      }
+    });
+
+    // 监听交易 provider 变化，当添加新交易后自动刷新列表
+    final currentTransactionsProvider = _currentTransactionsProvider;
+    final transactionsAsync = ref.watch(currentTransactionsProvider);
+
+    // 当 provider 数据更新时，同步更新本地列表
+    transactionsAsync.whenData((transactions) {
+      if (mounted && !_isLoading) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _transactions != transactions) {
+            setState(() {
+              _transactions = transactions;
+            });
+          }
+        });
+      }
+    });
 
     return SafeArea(
       child: Column(
@@ -89,26 +344,64 @@ class _HomeContentState extends ConsumerState<_HomeContent> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Container(
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    border: Border.all(color: AppColors.primary, width: 2),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(Icons.menu, size: 14, color: AppColors.primary),
-                ),
-                const Icon(Icons.calendar_today, color: AppColors.primary, size: 22),
+                _isMultiSelectMode
+                    ? TextButton(
+                        onPressed: _toggleMultiSelectMode,
+                        child: const Text('取消', style: TextStyle(color: AppColors.primary)),
+                      )
+                    : Semantics(
+                        label: '刷新页面',
+                        button: true,
+                        child: GestureDetector(
+                          onTap: _refreshData,
+                          child: Container(
+                            width: 28,
+                            height: 28,
+                            decoration: BoxDecoration(
+                              border: Border.all(color: AppColors.primary, width: 2),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(Icons.refresh, size: 14, color: AppColors.primary),
+                          ),
+                        ),
+                      ),
+                _isMultiSelectMode
+                    ? Text(
+                        '已选 ${_selectedIds.length} 项',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textPrimary,
+                        ),
+                      )
+                    : Row(
+                        children: [
+                          Semantics(
+                            label: '批量选择',
+                            button: true,
+                            child: GestureDetector(
+                              onTap: _toggleMultiSelectMode,
+                              child: const Icon(Icons.checklist, color: AppColors.primary, size: 24),
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          Semantics(
+                            label: '日历',
+                            child: const Icon(Icons.calendar_today, color: AppColors.primary, size: 22),
+                          ),
+                        ],
+                      ),
               ],
             ),
           ),
 
-          // 月份选择器 + 收支汇总
+          // 月份选择器 + 收支汇总（手账风格）
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
+                // 左侧：年月选择器
                 GestureDetector(
                   onTap: _showMonthPicker,
                   child: Column(
@@ -123,36 +416,37 @@ class _HomeContentState extends ConsumerState<_HomeContent> {
                           Text(
                             '${_selectedDate.month.toString().padLeft(2, '0')}月',
                             style: const TextStyle(
-                              fontSize: 26,
+                              fontSize: 28,
                               fontWeight: FontWeight.w600,
                               color: AppColors.textPrimary,
                             ),
                           ),
-                          const Icon(Icons.arrow_drop_down, color: AppColors.textPrimary, size: 18),
+                          const Icon(Icons.arrow_drop_down, color: AppColors.textPrimary, size: 20),
                         ],
                       ),
                     ],
                   ),
                 ),
+                // 右侧：收支汇总
                 statsAsync.when(
                   data: (stats) => Row(
                     children: [
                       _buildSummaryItem('收入', stats.income.toStringAsFixed(2)),
-                      const SizedBox(width: 24),
+                      const SizedBox(width: 40),
                       _buildSummaryItem('支出', stats.expense.toStringAsFixed(2)),
                     ],
                   ),
                   loading: () => Row(
                     children: [
                       _buildSummaryItem('收入', '0.00'),
-                      const SizedBox(width: 24),
+                      const SizedBox(width: 40),
                       _buildSummaryItem('支出', '0.00'),
                     ],
                   ),
                   error: (_, __) => Row(
                     children: [
                       _buildSummaryItem('收入', '0.00'),
-                      const SizedBox(width: 24),
+                      const SizedBox(width: 40),
                       _buildSummaryItem('支出', '0.00'),
                     ],
                   ),
@@ -161,27 +455,67 @@ class _HomeContentState extends ConsumerState<_HomeContent> {
             ),
           ),
 
-          // 快捷入口
+          // 快捷入口（手账本风格装饰框）
           Padding(
-            padding: const EdgeInsets.all(20),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _buildQuickCard(Icons.receipt_long, '账单', onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const BillsScreen()),
-                    );
-                  }),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFBF7F0), // 米白色手账背景
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: const Color(0xFFE8DFD0), // 浅棕色边框
+                  width: 1.5,
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _buildQuickCard(Icons.savings, '预算', onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const BudgetScreen()),
-                    );
-                  }),
-                ),
-              ],
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.primary.withOpacity(0.06),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  // 账单卡片
+                  _buildNotebookCard(
+                    icon: Icons.receipt_long,
+                    title: '账单',
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const BillsScreen()),
+                      );
+                    },
+                  ),
+                  // 分隔线
+                  Container(
+                    width: 1,
+                    height: 60,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          const Color(0xFFE0D6C8).withOpacity(0.2),
+                          const Color(0xFFE0D6C8),
+                          const Color(0xFFE0D6C8).withOpacity(0.2),
+                        ],
+                      ),
+                    ),
+                  ),
+                  // 预算卡片
+                  _buildNotebookCard(
+                    icon: Icons.savings,
+                    title: '预算',
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const BudgetScreen()),
+                      );
+                    },
+                  ),
+                ],
+              ),
             ),
           ),
 
@@ -209,18 +543,22 @@ class _HomeContentState extends ConsumerState<_HomeContent> {
                   _getDateRangeText(),
                   style: const TextStyle(fontSize: 13, color: AppColors.textMuted),
                 ),
-                transactionsAsync.when(
-                  data: (transactions) {
-                    final totalExpense = transactions
-                        .where((t) => t.type == 'expense')
-                        .fold<double>(0, (sum, t) => sum + t.amount);
-                    return Text(
-                      '支出: ${totalExpense.toStringAsFixed(0)}',
+                Row(
+                  children: [
+                    Text(
+                      '支出: ${_transactions.where((t) => t.type == 'expense').fold<double>(0, (sum, t) => sum + t.amount).toStringAsFixed(0)}',
                       style: const TextStyle(fontSize: 13, color: AppColors.textMuted),
-                    );
-                  },
-                  loading: () => const Text('支出: 0', style: TextStyle(fontSize: 13, color: AppColors.textMuted)),
-                  error: (_, __) => const Text('支出: 0', style: TextStyle(fontSize: 13, color: AppColors.textMuted)),
+                    ),
+                    const SizedBox(width: 8),
+                    Semantics(
+                      label: '刷新列表',
+                      button: true,
+                      child: GestureDetector(
+                        onTap: _loadTransactions,
+                        child: const Icon(Icons.refresh, size: 18, color: AppColors.textMuted),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -241,47 +579,127 @@ class _HomeContentState extends ConsumerState<_HomeContent> {
                   ),
                 ],
               ),
-              child: transactionsAsync.when(
-                data: (transactions) {
-                  if (transactions.isEmpty) {
-                    return const Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.receipt_long, size: 48, color: AppColors.textMuted),
-                          SizedBox(height: 12),
-                          Text(
-                            '暂无记录',
-                            style: TextStyle(fontSize: 14, color: AppColors.textMuted),
+              child: RefreshIndicator(
+                onRefresh: _refreshData,
+                child: _isLoading
+                    ? _buildSkeletonList()
+                    : _transactions.isEmpty
+                        ? ListView(
+                            children: [
+                              SizedBox(
+                                height: MediaQuery.of(context).size.height * 0.3,
+                                child: const Center(
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(Icons.receipt_long, size: 48, color: AppColors.textMuted),
+                                      SizedBox(height: 12),
+                                      Text(
+                                        '暂无记录',
+                                        style: TextStyle(fontSize: 14, color: AppColors.textMuted),
+                                      ),
+                                      SizedBox(height: 4),
+                                      Text(
+                                        '点击下方 + 开始记账',
+                                        style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          )
+                        : AnimatedList(
+                            key: _listKey,
+                            initialItemCount: _transactions.length,
+                            padding: EdgeInsets.zero,
+                            itemBuilder: (context, index, animation) {
+                              if (index >= _transactions.length) return const SizedBox.shrink();
+                              final t = _transactions[index];
+                              final isLast = index == _transactions.length - 1;
+                              return SizeTransition(
+                                sizeFactor: animation,
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    _isMultiSelectMode
+                                        ? _buildMultiSelectItem(t)
+                                        : _buildDismissibleItem(t),
+                                    if (!isLast)
+                                      Container(
+                                        height: 1,
+                                        color: AppColors.dividerLight,
+                                        margin: EdgeInsets.only(left: _isMultiSelectMode ? 16 : 68),
+                                      ),
+                                  ],
+                                ),
+                              );
+                            },
                           ),
-                          SizedBox(height: 4),
-                          Text(
-                            '点击下方 + 开始记账',
-                            style: TextStyle(fontSize: 12, color: AppColors.textMuted),
-                          ),
-                        ],
-                      ),
-                    );
-                  }
-                  return ListView.separated(
-                    padding: EdgeInsets.zero,
-                    itemCount: transactions.length,
-                    separatorBuilder: (_, __) => Container(
-                      height: 1,
-                      color: AppColors.dividerLight,
-                      margin: const EdgeInsets.only(left: 68),
-                    ),
-                    itemBuilder: (context, index) {
-                      final t = transactions[index];
-                      return _buildTransactionItemFromData(t);
-                    },
-                  );
-                },
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (e, _) => Center(child: Text('加载失败: $e')),
               ),
             ),
           ),
+
+          // 底部操作栏（多选模式）
+          if (_isMultiSelectMode)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.05),
+                    blurRadius: 10,
+                    offset: const Offset(0, -2),
+                  ),
+                ],
+              ),
+              child: SafeArea(
+                top: false,
+                child: Row(
+                  children: [
+                    // 全选按钮
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _selectAll,
+                        icon: Icon(
+                          _selectedIds.length == _transactions.length && _transactions.isNotEmpty
+                              ? Icons.check_box
+                              : Icons.check_box_outline_blank,
+                          size: 20,
+                        ),
+                        label: Text(_selectedIds.length == _transactions.length && _transactions.isNotEmpty ? '取消全选' : '全选'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.primary,
+                          side: const BorderSide(color: AppColors.primary),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    // 删除按钮
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: _selectedIds.isEmpty ? null : _deleteSelected,
+                        icon: const Icon(Icons.delete, size: 20),
+                        label: Text('删除 (${_selectedIds.length})'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: _selectedIds.isEmpty ? Colors.grey : Colors.red,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -289,41 +707,49 @@ class _HomeContentState extends ConsumerState<_HomeContent> {
 
   Widget _buildSummaryItem(String label, String amount) {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Text(label, style: const TextStyle(fontSize: 14, color: AppColors.textMuted)),
-        const SizedBox(height: 2),
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 14,
+            color: AppColors.textMuted,
+          ),
+        ),
+        const SizedBox(height: 4),
         Text(
           amount,
-          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+          style: const TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textPrimary,
+          ),
         ),
       ],
     );
   }
 
-  Widget _buildQuickCard(IconData icon, String title, {VoidCallback? onTap}) {
+  Widget _buildNotebookCard({
+    required IconData icon,
+    required String title,
+    required VoidCallback onTap,
+  }) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(28),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primary.withOpacity(0.08),
-              blurRadius: 20,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Row(
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 20),
+        child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, color: AppColors.primary, size: 24),
-            const SizedBox(width: 8),
+            Icon(icon, color: AppColors.primary, size: 32),
+            const SizedBox(height: 8),
             Text(
               title,
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: AppColors.textPrimary),
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: AppColors.textPrimary,
+              ),
             ),
           ],
         ),
@@ -334,7 +760,10 @@ class _HomeContentState extends ConsumerState<_HomeContent> {
   Widget _buildPeriodTab(String label, int index) {
     final isSelected = _selectedPeriod == index;
     return GestureDetector(
-      onTap: () => setState(() => _selectedPeriod = index),
+      onTap: () {
+        setState(() => _selectedPeriod = index);
+        _loadTransactions();
+      },
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
         decoration: BoxDecoration(
@@ -351,6 +780,184 @@ class _HomeContentState extends ConsumerState<_HomeContent> {
         ),
       ),
     );
+  }
+
+  Widget _buildMultiSelectItem(TransactionData t) {
+    final allCategories = [...defaultExpenseCategories, ...defaultIncomeCategories];
+    final config = allCategories.firstWhere(
+      (c) => c.name == t.category,
+      orElse: () => CategoryConfig.fallback(t.category),
+    );
+
+    final isExpense = t.type == 'expense';
+    final amountStr = isExpense ? '-${t.amount.toStringAsFixed(2)}' : '+${t.amount.toStringAsFixed(2)}';
+    final isSelected = _selectedIds.contains(t.id);
+
+    // 格式化时间
+    final timeStr = _selectedPeriod == 0
+        ? '${t.time.hour.toString().padLeft(2, '0')}:${t.time.minute.toString().padLeft(2, '0')}'
+        : '${t.time.month}月${t.time.day}日 ${t.time.hour.toString().padLeft(2, '0')}:${t.time.minute.toString().padLeft(2, '0')}';
+
+    return GestureDetector(
+      onTap: () => _toggleSelection(t.id),
+      child: Container(
+        color: isSelected ? AppColors.primary.withOpacity(0.05) : Colors.transparent,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          children: [
+            // 复选框
+            Icon(
+              isSelected ? Icons.check_box : Icons.check_box_outline_blank,
+              color: isSelected ? AppColors.primary : AppColors.textMuted,
+              size: 24,
+            ),
+            const SizedBox(width: 12),
+            // 图标
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: AppColors.background,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(config.icon, color: config.color, size: 20),
+            ),
+            const SizedBox(width: 12),
+            // 内容
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    t.title,
+                    style: const TextStyle(fontSize: 15, color: AppColors.textPrimary),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '$timeStr · ${t.category}',
+                    style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+                  ),
+                ],
+              ),
+            ),
+            // 金额
+            Text(
+              amountStr,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w500,
+                color: isExpense ? AppColors.pink : AppColors.primary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDismissibleItem(TransactionData t) {
+    return Dismissible(
+      key: ValueKey(t.id),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 20),
+        color: Colors.red,
+        child: const Icon(Icons.delete, color: Colors.white),
+      ),
+      confirmDismiss: (direction) => _showDeleteConfirmDialog(t),
+      onDismissed: (direction) => _deleteTransaction(t.id),
+      child: _buildTransactionItemFromData(t),
+    );
+  }
+
+  Future<bool?> _showDeleteConfirmDialog(TransactionData t) {
+    final isExpense = t.type == 'expense';
+    final amountStr = isExpense ? '-${t.amount.toStringAsFixed(2)}' : '+${t.amount.toStringAsFixed(2)}';
+
+    return showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('删除记录'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('确定要删除这条记录吗？'),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.background,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          t.title,
+                          style: const TextStyle(fontWeight: FontWeight.w500),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${t.category} · ${t.time.month}/${t.time.day}',
+                          style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Text(
+                    amountStr,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: isExpense ? AppColors.pink : AppColors.primary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _deleteTransaction(int id) async {
+    // 找到索引并播放动画
+    final index = _transactions.indexWhere((t) => t.id == id);
+    if (index == -1) return;
+    final item = _transactions[index];
+
+    // 从数据列表移除
+    _transactions.removeAt(index);
+    // 播放删除动画
+    _deleteWithAnimation(index, item);
+
+    final repository = ref.read(transactionRepositoryProvider);
+    await repository.deleteTransaction(id);
+
+    // 刷新统计数据
+    _refreshStats();
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('已删除')),
+      );
+    }
   }
 
   Widget _buildTransactionItemFromData(TransactionData t) {
@@ -431,20 +1038,6 @@ class _HomeContentState extends ConsumerState<_HomeContent> {
     return days[weekday - 1];
   }
 
-  // 根据选择的时间范围获取交易记录
-  FutureProvider<List<TransactionData>> get _currentTransactionsProvider {
-    switch (_selectedPeriod) {
-      case 0: // 今天
-        return todayTransactionsProvider;
-      case 1: // 本周
-        return weekTransactionsProvider;
-      case 2: // 本月
-        return monthlyTransactionsProvider;
-      default:
-        return todayTransactionsProvider;
-    }
-  }
-
   // 根据选择的时间范围获取统计数据
   FutureProvider<MonthlyStats> get _currentStatsProvider {
     switch (_selectedPeriod) {
@@ -456,6 +1049,20 @@ class _HomeContentState extends ConsumerState<_HomeContent> {
         return monthlyStatsProvider;
       default:
         return todayStatsProvider;
+    }
+  }
+
+  // 根据选择的时间范围获取交易列表 provider
+  FutureProvider<List<TransactionData>> get _currentTransactionsProvider {
+    switch (_selectedPeriod) {
+      case 0: // 今天
+        return todayTransactionsProvider;
+      case 1: // 本周
+        return weekTransactionsProvider;
+      case 2: // 本月
+        return monthlyTransactionsProvider;
+      default:
+        return todayTransactionsProvider;
     }
   }
 
@@ -562,13 +1169,8 @@ class _HomeContentState extends ConsumerState<_HomeContent> {
                 });
                 // 更新全局选中日期并刷新所有数据
                 ref.read(selectedDateProvider.notifier).state = newDate;
-                ref.invalidate(todayTransactionsProvider);
-                ref.invalidate(todayStatsProvider);
-                ref.invalidate(monthlyTransactionsProvider);
-                ref.invalidate(monthlyStatsProvider);
-                ref.invalidate(weekTransactionsProvider);
-                ref.invalidate(weekStatsProvider2);
                 Navigator.of(context).pop();
+                _loadTransactions();
               },
               child: const Text('确定'),
             ),

@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>UI 设计预览 - 智能记账 App</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+      background: #f0f0f0;
+      display: flex;
+      justify-content: center;
+      gap: 40px;
+      padding: 40px 20px;
+      min-height: 100vh;
+    }
+
+    .phone-frame {
+      width: 375px;
+      height: 812px;
+      background: #F7F3ED;
+      border-radius: 40px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .status-bar {
+      height: 44px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 20px;
+      background: #F7F3ED;
+    }
+
+    .status-bar .time {
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    .status-bar .icons {
+      font-size: 14px;
+    }
+
+    /* 首页样式 */
+    .home-content {
+      padding: 0 20px;
+    }
+
+    .month-selector {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      padding: 16px 0;
+    }
+
+    .month-left .year {
+      font-size: 14px;
+      color: #999;
+    }
+
+    .month-left .month {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 28px;
+      font-weight: 600;
+    }
+
+    .summary-right {
+      display: flex;
+      gap: 32px;
+    }
+
+    .summary-item {
+      text-align: center;
+    }
+
+    .summary-item .label {
+      font-size: 14px;
+      color: #999;
+    }
+
+    .summary-item .amount {
+      font-size: 20px;
+      font-weight: 600;
+    }
+
+    .summary-item .amount.income {
+      color: #4CAF50;
+    }
+
+    .summary-item .amount.expense {
+      color: #FF6B6B;
+    }
+
+    .quick-actions {
+      display: flex;
+      gap: 12px;
+      margin: 12px 0;
+    }
+
+    .quick-card {
+      flex: 1;
+      background: #E8F5E9;
+      border-radius: 12px;
+      padding: 16px;
+      text-align: center;
+    }
+
+    .quick-card .icon {
+      font-size: 32px;
+      margin-bottom: 8px;
+    }
+
+    .quick-card .title {
+      font-size: 14px;
+      color: #666;
+    }
+
+    .date-header {
+      display: flex;
+      justify-content: space-between;
+      padding: 20px 0 8px;
+      font-size: 14px;
+      color: #666;
+    }
+
+    .transaction-list {
+      background: white;
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .transaction-item {
+      display: flex;
+      align-items: center;
+      padding: 14px 16px;
+      gap: 12px;
+    }
+
+    .transaction-item .icon-box {
+      width: 40px;
+      height: 40px;
+      background: #F5F5F5;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+    }
+
+    .transaction-item .category {
+      flex: 1;
+      font-size: 16px;
+      color: #333;
+    }
+
+    .transaction-item .amount {
+      font-size: 16px;
+      font-weight: 500;
+      color: #FF6B6B;
+    }
+
+    .transaction-item + .transaction-item {
+      border-top: 1px solid #F5F5F5;
+    }
+
+    .bottom-nav {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 83px;
+      background: white;
+      display: flex;
+      justify-content: space-around;
+      align-items: flex-start;
+      padding-top: 8px;
+      box-shadow: 0 -2px 10px rgba(0,0,0,0.05);
+    }
+
+    .nav-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .nav-item .icon {
+      font-size: 24px;
+    }
+
+    .nav-item .label {
+      font-size: 10px;
+      color: #999;
+    }
+
+    .nav-item.active .label {
+      color: #4CAF50;
+    }
+
+    .nav-center {
+      width: 56px;
+      height: 56px;
+      background: #4CAF50;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 28px;
+      box-shadow: 0 4px 12px rgba(76, 175, 80, 0.4);
+      margin-top: -20px;
+    }
+
+    /* 统计页样式 */
+    .stats-header {
+      text-align: center;
+      padding: 16px;
+      font-size: 18px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    .period-tabs {
+      display: flex;
+      margin: 0 40px 20px;
+      background: #EEE;
+      border-radius: 8px;
+      padding: 4px;
+    }
+
+    .period-tab {
+      flex: 1;
+      text-align: center;
+      padding: 10px;
+      border-radius: 8px;
+      font-size: 14px;
+      color: #666;
+      cursor: pointer;
+    }
+
+    .period-tab.active {
+      background: #4CAF50;
+      color: white;
+    }
+
+    .weekly-card {
+      background: white;
+      border-radius: 16px;
+      margin: 0 20px 12px;
+      padding: 16px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .weekly-left .title {
+      font-size: 16px;
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+
+    .stat-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .stat-row .label {
+      font-size: 14px;
+      color: #999;
+    }
+
+    .stat-row .value {
+      font-size: 16px;
+      font-weight: 500;
+    }
+
+    .weekly-right {
+      text-align: center;
+    }
+
+    .weekly-right .chick {
+      font-size: 48px;
+    }
+
+    .weekly-right .total {
+      font-size: 20px;
+      font-weight: bold;
+      margin-top: 8px;
+    }
+
+    .chart-card {
+      background: white;
+      border-radius: 16px;
+      margin: 0 20px 12px;
+      padding: 16px;
+    }
+
+    .chart {
+      height: 180px;
+      position: relative;
+    }
+
+    .chart-y-axis {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 20px;
+      width: 40px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #999;
+    }
+
+    .chart-area {
+      margin-left: 45px;
+      height: 160px;
+      border-left: 1px solid #EEE;
+      border-bottom: 1px solid #EEE;
+      position: relative;
+    }
+
+    .chart-grid-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      border-top: 1px dashed #EEE;
+    }
+
+    .chart-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 0;
+      bottom: 0;
+    }
+
+    .chart-line svg {
+      width: 100%;
+      height: 100%;
+    }
+
+    .chart-labels {
+      margin-left: 45px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #999;
+      margin-top: 8px;
+    }
+
+    .chart-point {
+      position: absolute;
+      width: 12px;
+      height: 12px;
+      background: #FF9800;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+    }
+
+    .chart-value-label {
+      position: absolute;
+      background: #FF9800;
+      color: white;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      transform: translateX(-50%);
+    }
+
+    .ranking-card {
+      background: white;
+      border-radius: 16px;
+      margin: 0 20px 20px;
+      padding: 16px;
+    }
+
+    .ranking-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+
+    .ranking-header .title {
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .ranking-header .heart {
+      color: #FF6B6B;
+    }
+
+    .ranking-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .ranking-item:last-child {
+      margin-bottom: 0;
+    }
+
+    .ranking-item .icon-box {
+      width: 36px;
+      height: 36px;
+      background: #F5F5F5;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+    }
+
+    .ranking-item .category {
+      font-size: 14px;
+      color: #333;
+    }
+
+    .ranking-item .percentage {
+      font-size: 12px;
+      color: #999;
+    }
+
+    .ranking-item .progress-bar {
+      flex: 1;
+      height: 8px;
+      background: #EEE;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .ranking-item .progress-fill {
+      height: 100%;
+      border-radius: 4px;
+    }
+
+    .ranking-item .progress-fill.orange {
+      background: #FF9800;
+    }
+
+    .ranking-item .progress-fill.green {
+      background: #4CAF50;
+    }
+
+    .ranking-item .amount {
+      font-size: 14px;
+      font-weight: 500;
+      min-width: 30px;
+      text-align: right;
+    }
+
+    .page-title {
+      text-align: center;
+      margin-bottom: 20px;
+      font-size: 18px;
+      color: #333;
+      font-weight: 500;
+    }
+  </style>
+</head>
+<body>
+  <!-- 首页 -->
+  <div>
+    <div class="page-title">首页</div>
+    <div class="phone-frame">
+      <div class="status-bar">
+        <span class="time">10:40</span>
+        <span class="icons">📶 🔋</span>
+      </div>
+
+      <div class="home-content">
+        <div class="month-selector">
+          <div class="month-left">
+            <div class="year">2026年</div>
+            <div class="month">05月 <span style="font-size: 16px;">▼</span></div>
+          </div>
+          <div class="summary-right">
+            <div class="summary-item">
+              <div class="label">收入</div>
+              <div class="amount income">0.00</div>
+            </div>
+            <div class="summary-item">
+              <div class="label">支出</div>
+              <div class="amount expense">95.00</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="quick-actions">
+          <div class="quick-card">
+            <div class="icon">📅</div>
+            <div class="title">账单</div>
+          </div>
+          <div class="quick-card">
+            <div class="icon">🌿</div>
+            <div class="title">预算</div>
+          </div>
+        </div>
+
+        <div class="date-header">
+          <span>05月27日 星期三</span>
+          <span>支出: 95</span>
+        </div>
+
+        <div class="transaction-list">
+          <div class="transaction-item">
+            <div class="icon-box">🛍️</div>
+            <div class="category">购物</div>
+            <div class="amount">-80.00</div>
+          </div>
+          <div class="transaction-item">
+            <div class="icon-box">🍜</div>
+            <div class="category">餐饮</div>
+            <div class="amount">-15.00</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="bottom-nav">
+        <div class="nav-item active">
+          <span class="icon">📋</span>
+          <span class="label">明细</span>
+        </div>
+        <div class="nav-item">
+          <span class="icon">📝</span>
+          <span class="label">记账</span>
+        </div>
+        <div class="nav-center">🐣</div>
+        <div class="nav-item">
+          <span class="icon">📊</span>
+          <span class="label">统计</span>
+        </div>
+        <div class="nav-item">
+          <span class="icon">👤</span>
+          <span class="label">我的</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 统计页 -->
+  <div>
+    <div class="page-title">统计页</div>
+    <div class="phone-frame">
+      <div class="status-bar">
+        <span class="time">12:27</span>
+        <span class="icons">📶 🔋</span>
+      </div>
+
+      <div class="stats-header">
+        支出 <span>▼</span>
+      </div>
+
+      <div class="period-tabs">
+        <div class="period-tab active">周</div>
+        <div class="period-tab">月</div>
+        <div class="period-tab">年</div>
+      </div>
+
+      <div class="weekly-card">
+        <div class="weekly-left">
+          <div class="title">本周</div>
+          <div class="stat-row">
+            <span class="label">总支出</span>
+            <span class="value">95.00</span>
+          </div>
+          <div class="stat-row">
+            <span class="label">平均值</span>
+            <span class="value">31.67</span>
+          </div>
+        </div>
+        <div class="weekly-right">
+          <div class="chick">🐣</div>
+          <div class="total">95.00</div>
+        </div>
+      </div>
+
+      <div class="chart-card">
+        <div class="chart">
+          <div class="chart-y-axis">
+            <span>120</span>
+            <span>80</span>
+            <span>40</span>
+            <span>0</span>
+          </div>
+          <div class="chart-area">
+            <div class="chart-grid-line" style="top: 0;"></div>
+            <div class="chart-grid-line" style="top: 33%;"></div>
+            <div class="chart-grid-line" style="top: 66%;"></div>
+
+            <div class="chart-line">
+              <svg viewBox="0 0 300 160" preserveAspectRatio="none">
+                <polyline
+                  points="0,140 50,40 100,0 150,80 200,160 250,160 300,160"
+                  fill="none"
+                  stroke="#FF9800"
+                  stroke-width="3"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </div>
+
+            <div class="chart-point" style="left: 0%; top: 87%;"></div>
+            <div class="chart-point" style="left: 16.6%; top: 25%;"></div>
+            <div class="chart-point" style="left: 33.3%; top: 0%;"></div>
+            <div class="chart-point" style="left: 50%; top: 50%;"></div>
+
+            <div class="chart-value-label" style="left: 33.3%; top: -25px;">95.00</div>
+          </div>
+          <div class="chart-labels">
+            <span>05-25</span>
+            <span>05-26</span>
+            <span>05-27</span>
+            <span>05-28</span>
+            <span>05-29</span>
+            <span>05-30</span>
+            <span>05-31</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="ranking-card">
+        <div class="ranking-header">
+          <span class="title">支出排行榜</span>
+          <span class="heart">♡</span>
+        </div>
+
+        <div class="ranking-item">
+          <div class="icon-box">🛍️</div>
+          <span class="category">购物</span>
+          <span class="percentage">84.2%</span>
+          <div class="progress-bar">
+            <div class="progress-fill orange" style="width: 84.2%;"></div>
+          </div>
+          <span class="amount">80</span>
+        </div>
+
+        <div class="ranking-item">
+          <div class="icon-box">🍜</div>
+          <span class="category">餐饮</span>
+          <span class="percentage">15.8%</span>
+          <div class="progress-bar">
+            <div class="progress-fill green" style="width: 15.8%;"></div>
+          </div>
+          <span class="amount">15</span>
+        </div>
+      </div>
+
+      <div class="bottom-nav">
+        <div class="nav-item">
+          <span class="icon">📋</span>
+          <span class="label">明细</span>
+        </div>
+        <div class="nav-item">
+          <span class="icon">📝</span>
+          <span class="label">记账</span>
+        </div>
+        <div class="nav-center">🐣</div>
+        <div class="nav-item active">
+          <span class="icon">📊</span>
+          <span class="label">统计</span>
+        </div>
+        <div class="nav-item">
+          <span class="icon">👤</span>
+          <span class="label">我的</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

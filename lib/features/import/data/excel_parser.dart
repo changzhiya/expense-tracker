@@ -26,26 +26,13 @@ class ExcelParser {
     // 识别格式：检查前几行是否有微信/支付宝关键词
     final headerText = sheetData.take(5).expand((r) => r).join(' ');
 
-    // 诊断：输出解析结果帮助调试
-    final diagnostic = StringBuffer();
-    diagnostic.writeln('=== Excel Parse Diagnostic ===');
-    diagnostic.writeln('Shared strings count: ${sharedStrings.length}');
-    diagnostic.writeln('Sheet row count: ${sheetData.length}');
-    diagnostic.writeln('First 5 rows:');
-    for (int i = 0; i < sheetData.length && i < 5; i++) {
-      diagnostic.writeln('  Row $i: ${sheetData[i]}');
-    }
-    diagnostic.writeln('Header text: ${headerText.substring(0, headerText.length > 200 ? 200 : headerText.length)}');
-
     if (headerText.contains('微信支付') || headerText.contains('交易时间')) {
       return _parseWechat(sheetData);
     } else if (headerText.contains('支付宝') || headerText.contains('交易号')) {
       return _parseAlipay(sheetData);
     } else {
       throw UnsupportedFileException(
-        '无法识别的 Excel 账单格式。'
-        '请确认文件是微信或支付宝导出的账单。\n'
-        '诊断信息:\n${diagnostic.toString()}',
+        '无法识别的 Excel 账单格式。请确认文件是微信或支付宝导出的账单。',
       );
     }
   }
@@ -139,50 +126,32 @@ class ExcelParser {
       throw FormatException('未找到微信账单表头');
     }
 
-    print('[ExcelParser] 微信表头行: $headerIndex');
     final headers = rows[headerIndex].map((e) => e.trim()).toList();
-    print('[ExcelParser] 表头: $headers');
-    print('[ExcelParser] 数据行数: ${rows.length - headerIndex - 1}');
     final transactions = <ParsedTransaction>[];
 
     for (int i = headerIndex + 1; i < rows.length; i++) {
       final row = rows[i];
-      if (row.length < headers.length) {
-        if (i <= headerIndex + 3) print('[ExcelParser] 跳过行$i: 列数不足 (${row.length} < ${headers.length})');
-        continue;
-      }
+      if (row.length < headers.length) continue;
 
       final timeIndex = headers.indexWhere((h) => h.contains('交易时间'));
       final titleIndex = headers.indexWhere((h) => h == '商品');
       final amountIndex = headers.indexWhere((h) => h.contains('金额'));
       final typeIndex = headers.indexWhere((h) => h.contains('收/支'));
 
-      if (timeIndex == -1 || amountIndex == -1) {
-        if (i <= headerIndex + 3) print('[ExcelParser] 跳过行$i: 找不到时间或金额列 (timeIndex=$timeIndex, amountIndex=$amountIndex)');
-        continue;
-      }
+      if (timeIndex == -1 || amountIndex == -1) continue;
 
       final timeStr = row[timeIndex].trim();
       final title = titleIndex != -1 ? row[titleIndex].trim() : '微信消费';
       final amountStr = row[amountIndex].replaceAll('¥', '').trim();
       final type = typeIndex != -1 ? row[typeIndex].trim() : '支出';
 
-      if (timeStr.isEmpty || amountStr.isEmpty) {
-        if (i <= headerIndex + 3) print('[ExcelParser] 跳过行$i: 时间或金额为空 (time="$timeStr", amount="$amountStr")');
-        continue;
-      }
+      if (timeStr.isEmpty || amountStr.isEmpty) continue;
 
       final amount = _parseAmount(amountStr);
-      if (amount == null) {
-        if (i <= headerIndex + 3) print('[ExcelParser] 跳过行$i: 金额解析失败 ("$amountStr")');
-        continue;
-      }
+      if (amount == null) continue;
 
       final time = _parseDateTime(timeStr);
-      if (time == null) {
-        if (i <= headerIndex + 3) print('[ExcelParser] 跳过行$i: 时间解析失败 ("$timeStr")');
-        continue;
-      }
+      if (time == null) continue;
 
       transactions.add(ParsedTransaction(
         time: time,
@@ -193,7 +162,6 @@ class ExcelParser {
       ));
     }
 
-    print('[ExcelParser] 解析完成，交易数: ${transactions.length}');
     return ImportResult(source: 'wechat', transactions: transactions);
   }
 

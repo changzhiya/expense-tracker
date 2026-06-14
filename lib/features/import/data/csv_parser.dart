@@ -23,9 +23,7 @@ class CsvParser {
       return _parseAlipay(content);
     } else {
       throw UnsupportedFileException(
-        '无法识别的 CSV 账单格式。'
-        '请确认文件是微信或支付宝导出的账单。\n'
-        '文件前200字符: ${content.substring(0, content.length > 200 ? 200 : content.length)}',
+        '无法识别的 CSV 账单格式。请确认文件是微信或支付宝导出的账单。',
       );
     }
   }
@@ -44,28 +42,41 @@ class CsvParser {
     }
 
     if (headerIndex == -1) {
-      throw FormatException('未找到表头');
+      throw FormatException('未找到微信账单表头');
     }
 
     final headers = lines[headerIndex].map((e) => e.toString().trim()).toList();
     final transactions = <ParsedTransaction>[];
 
+    // 安全地获取列索引
+    final timeIndex = headers.indexWhere((h) => h.contains('交易时间'));
+    final titleIndex = headers.indexWhere((h) => h == '商品' || h.contains('商品'));
+    final amountIndex = headers.indexWhere((h) => h.contains('金额'));
+    final typeIndex = headers.indexWhere((h) => h.contains('收/支'));
+
+    if (timeIndex == -1 || amountIndex == -1) {
+      throw FormatException('微信账单缺少必要的列（交易时间或金额）');
+    }
+
     for (int i = headerIndex + 1; i < lines.length; i++) {
       final row = lines[i];
-      if (row.length < headers.length) continue;
+      if (row.length <= timeIndex || row.length <= amountIndex) continue;
 
-      final timeStr = row[headers.indexOf('交易时间')].toString().trim();
-      final title = row[headers.indexOf('商品')].toString().trim();
-      final amountStr = row[headers.indexOf('金额(元)')].toString().replaceAll('¥', '').trim();
-      final type = row[headers.indexOf('收/支')].toString().trim();
+      final timeStr = row[timeIndex].toString().trim();
+      final title = titleIndex != -1 && row.length > titleIndex ? row[titleIndex].toString().trim() : '微信消费';
+      final amountStr = row[amountIndex].toString().replaceAll('¥', '').trim();
+      final type = typeIndex != -1 && row.length > typeIndex ? row[typeIndex].toString().trim() : '支出';
 
       if (timeStr.isEmpty || amountStr.isEmpty) continue;
 
       final amount = double.tryParse(amountStr);
       if (amount == null) continue;
 
+      final time = DateTime.tryParse(timeStr);
+      if (time == null) continue;
+
       transactions.add(ParsedTransaction(
-        time: DateTime.parse(timeStr),
+        time: time,
         title: title.isEmpty ? '微信消费' : title,
         amount: amount,
         type: type == '支出' ? 'expense' : 'income',
@@ -92,35 +103,41 @@ class CsvParser {
     }
 
     if (headerIndex == -1) {
-      throw FormatException('未找到表头');
+      throw FormatException('未找到支付宝账单表头');
     }
 
     final headers = lines[headerIndex].map((e) => e.toString().trim()).toList();
     final transactions = <ParsedTransaction>[];
 
+    // 安全地获取列索引
+    final timeIndex = headers.indexWhere((h) => h.contains('交易创建时间'));
+    final titleIndex = headers.indexWhere((h) => h.contains('商品名称'));
+    final amountIndex = headers.indexWhere((h) => h.contains('金额'));
+    final typeIndex = headers.indexWhere((h) => h.contains('收/支'));
+
+    if (timeIndex == -1 || amountIndex == -1) {
+      throw FormatException('支付宝账单缺少必要的列（交易创建时间或金额）');
+    }
+
     for (int i = headerIndex + 1; i < lines.length; i++) {
       final row = lines[i];
-      if (row.length < headers.length) continue;
-
-      final timeIndex = headers.indexWhere((h) => h.contains('交易创建时间'));
-      final titleIndex = headers.indexWhere((h) => h.contains('商品名称'));
-      final amountIndex = headers.indexWhere((h) => h.contains('金额'));
-      final typeIndex = headers.indexWhere((h) => h.contains('收/支'));
-
-      if (timeIndex == -1 || amountIndex == -1) continue;
+      if (row.length <= timeIndex || row.length <= amountIndex) continue;
 
       final timeStr = row[timeIndex].toString().trim();
-      final title = titleIndex != -1 ? row[titleIndex].toString().trim() : '支付宝消费';
-      final amountStr = row[amountIndex].toString().replaceAll('¥', '').replaceAll('元', '').trim();
-      final type = typeIndex != -1 ? row[typeIndex].toString().trim() : '支出';
+      final title = titleIndex != -1 && row.length > titleIndex ? row[titleIndex].toString().trim() : '支付宝消费';
+      final amountStr = row[amountIndex].toString().replaceAll('¥', '').replaceAll('元', '').replaceAll(',', '').trim();
+      final type = typeIndex != -1 && row.length > typeIndex ? row[typeIndex].toString().trim() : '支出';
 
       if (timeStr.isEmpty || amountStr.isEmpty) continue;
 
       final amount = double.tryParse(amountStr);
       if (amount == null) continue;
 
+      final time = DateTime.tryParse(timeStr);
+      if (time == null) continue;
+
       transactions.add(ParsedTransaction(
-        time: DateTime.parse(timeStr),
+        time: time,
         title: title.isEmpty ? '支付宝消费' : title,
         amount: amount,
         type: type == '支出' ? 'expense' : 'income',

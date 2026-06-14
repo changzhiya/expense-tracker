@@ -6,9 +6,8 @@ import '../data/transaction_repository.dart';
 /// Singleton database instance.
 final databaseProvider = Provider<AppDatabase>((ref) {
   final db = AppDatabase();
-  ref.onDispose(() async {
-    // Drift's NativeDatabase will be closed automatically, but explicit
-    // disposal is good practice if we expose a close() in the future.
+  ref.onDispose(() {
+    db.close();
   });
   return db;
 });

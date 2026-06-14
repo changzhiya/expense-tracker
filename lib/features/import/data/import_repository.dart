@@ -38,7 +38,6 @@ class ImportRepository {
     // 阶段 1: 解析文件
     onProgress?.call(ImportStage.parsing, '正在解析文件...');
     final ext = filePath.split('.').last.toLowerCase();
-    print('[ImportRepo] 解析文件，类型: $ext');
 
     if (ext == 'xls') {
       throw Exception('不支持旧版 .xls 格式，请在 Excel 中另存为 .xlsx 格式后重试');
@@ -49,7 +48,6 @@ class ImportRepository {
     } else {
       throw Exception('不支持的文件格式: .$ext');
     }
-    print('[ImportRepo] 解析成功，交易数: ${result.transactions.length}');
 
     if (result.transactions.isEmpty) {
       throw Exception('未解析到有效交易记录');
@@ -59,9 +57,7 @@ class ImportRepository {
     onProgress?.call(ImportStage.aiProcessing, 'AI 智能分类中...');
     final aiCategoryService = AiCategoryService(_apiClient);
     try {
-      print('[ImportRepo] AI 分类，交易数: ${result.transactions.length}');
       final categoryMap = await aiCategoryService.categorize(result.transactions);
-      print('[ImportRepo] AI 分类完成，分类数: ${categoryMap?.length ?? 0}');
 
       if (categoryMap != null && categoryMap.isNotEmpty) {
         final classified = <ParsedTransaction>[];
@@ -83,7 +79,7 @@ class ImportRepository {
         );
       }
     } catch (e) {
-      print('[ImportRepo] AI 分类失败，使用关键词回退: $e');
+      // AI 分类失败，使用关键词回退
       final fallback = result.transactions.map((t) {
         final category = t.category.isNotEmpty
             ? t.category
@@ -110,7 +106,6 @@ class ImportRepository {
       });
     }
     await _db.insertTransactions(rows);
-    print('[ImportRepo] 入库完成，共 ${rows.length} 条');
 
     return result;
   }

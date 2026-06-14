@@ -17,6 +17,60 @@ class ApiClient {
         _apiKey = apiKey,
         _model = model;
 
+  /// 获取可用模型列表（静态方法，用于设置页面）
+  static Future<List<String>> fetchModels({
+    required String baseUrl,
+    required String apiKey,
+  }) async {
+    if (apiKey.isEmpty) throw Exception('API Key 未配置');
+    if (baseUrl.isEmpty) throw Exception('API 地址未配置');
+
+    // 尝试多种常见的模型列表端点
+    final endpoints = ['$baseUrl/models', baseUrl.replaceAll('/v1', '/v1/models')];
+
+    http.Response? lastResponse;
+    for (final url in endpoints) {
+      try {
+        final response = await http.get(
+          Uri.parse(url),
+          headers: {
+            'Authorization': 'Bearer $apiKey',
+          },
+        ).timeout(const Duration(seconds: 15));
+
+        if (response.statusCode == 200) {
+          final data = jsonDecode(response.body);
+          // OpenAI 格式: {"data": [{"id": "model-name", ...}, ...]}
+          if (data is Map<String, dynamic> && data.containsKey('data')) {
+            final models = (data['data'] as List)
+                .map((m) => m['id']?.toString() ?? '')
+                .where((id) => id.isNotEmpty)
+                .toList()
+              ..sort();
+            return models;
+          }
+          // 某些 API 返回直接是数组
+          if (data is List) {
+            return data
+                .map((m) => m is Map ? (m['id']?.toString() ?? '') : m.toString())
+                .where((id) => id.isNotEmpty)
+                .toList()
+              ..sort();
+          }
+        }
+        lastResponse = response;
+      } catch (e) {
+        continue;
+      }
+    }
+
+    // 所有端点都失败
+    if (lastResponse != null) {
+      throw Exception('获取模型列表失败 (${lastResponse.statusCode})');
+    }
+    throw Exception('无法连接到服务器');
+  }
+
   /// Send a chat completion request and parse the structured JSON reply.
   Future<ChatResponse> chat({
     required String systemPrompt,
@@ -32,9 +86,6 @@ class ApiClient {
 
     try {
       final url = '$_baseUrl/chat/completions';
-      print('[API] 请求地址: $url');
-      print('[API] 模型: $_model');
-      print('[API] API Key 长度: ${_apiKey.length}');
 
       final response = await _client.post(
         Uri.parse(url),
@@ -52,13 +103,9 @@ class ApiClient {
         }),
       ).timeout(const Duration(seconds: 120));
 
-      print('[API] 响应状态码: ${response.statusCode}');
-      print('[API] 响应长度: ${response.body.length}');
-
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         final content = data['choices'][0]['message']['content'];
-        print('[API] AI 回复: $content');
 
         // 尝试解析为 ChatResponse JSON（含 reply/is_tracking/bill_data 字段）
         try {
@@ -85,11 +132,9 @@ class ApiClient {
           isTracking: false,
         );
       } else {
-        print('[API] 错误响应: ${response.body}');
-        throw Exception('API 请求失败 (${response.statusCode}): ${response.body}');
+        throw Exception('API 请求失败 (${response.statusCode})');
       }
     } catch (e) {
-      print('[API] 请求异常: $e');
       rethrow;
     }
   }

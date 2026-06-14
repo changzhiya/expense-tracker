@@ -4,11 +4,6 @@ import 'package:sqlite3/sqlite3.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-import 'tables/transactions_table.dart';
-
-// Re-export the table so consumers don't need a separate import.
-export 'tables/transactions_table.dart';
-
 /// Data class returned by transaction queries.
 class TransactionData {
   final int id;
@@ -98,10 +93,21 @@ class AppDatabase {
     return _database!;
   }
 
+  /// 关闭数据库连接，释放资源。
+  void close() {
+    _database?.dispose();
+    _database = null;
+    _initialized = false;
+  }
+
   // ---------------------------------------------------------------------------
   // Helpers
   // ---------------------------------------------------------------------------
 
+  /// 将 DateTime 转换为 SQLite 文本格式。
+  static String _dateTimeToSql(DateTime dt) => dt.toIso8601String();
+
+  /// 安全的 SQL 字符串转义（用于非参数化查询场景）。
   static String _escape(dynamic value) {
     if (value == null) return 'NULL';
     if (value is num) return value.toString();
@@ -181,17 +187,18 @@ class AppDatabase {
     String source = 'manual',
   }) async {
     final database = await db;
-    database.execute('''
-      INSERT INTO transactions (time, amount, title, category, type, source)
-      VALUES (
-        ${_escape(time)},
-        ${_escape(amount)},
-        ${_escape(title)},
-        ${_escape(category)},
-        ${_escape(type)},
-        ${_escape(source)}
-      );
-    ''');
+    final stmt = database.prepare(
+      'INSERT INTO transactions (time, amount, title, category, type, source) VALUES (?, ?, ?, ?, ?, ?)',
+    );
+    stmt.execute([
+      _dateTimeToSql(time),
+      amount,
+      title,
+      category,
+      type,
+      source,
+    ]);
+    stmt.dispose();
     final result = database.select('SELECT last_insert_rowid() AS id;');
     return result.first['id'] as int;
   }
@@ -200,24 +207,26 @@ class AppDatabase {
   Future<void> insertTransactions(List<Map<String, dynamic>> rows) async {
     final database = await db;
     database.execute('BEGIN TRANSACTION;');
+    final stmt = database.prepare(
+      'INSERT INTO transactions (time, amount, title, category, type, source) VALUES (?, ?, ?, ?, ?, ?)',
+    );
     try {
       for (final row in rows) {
-        database.execute('''
-          INSERT INTO transactions (time, amount, title, category, type, source)
-          VALUES (
-            ${_escape(row['time'])},
-            ${_escape(row['amount'])},
-            ${_escape(row['title'])},
-            ${_escape(row['category'])},
-            ${_escape(row['type'])},
-            ${_escape(row['source'] ?? 'manual')}
-          );
-        ''');
+        stmt.execute([
+          row['time'] is DateTime ? _dateTimeToSql(row['time'] as DateTime) : row['time'].toString(),
+          row['amount'],
+          row['title'],
+          row['category'],
+          row['type'],
+          row['source'] ?? 'manual',
+        ]);
       }
       database.execute('COMMIT;');
     } catch (e) {
       database.execute('ROLLBACK;');
       rethrow;
+    } finally {
+      stmt.dispose();
     }
   }
 
@@ -283,9 +292,9 @@ class AppDatabase {
   /// Delete a transaction by id. Returns the number of affected rows.
   Future<int> deleteTransaction(int id) async {
     final database = await db;
-    database.execute(
-      'DELETE FROM transactions WHERE id = ${_escape(id)};',
-    );
+    final stmt = database.prepare('DELETE FROM transactions WHERE id = ?');
+    stmt.execute([id]);
+    stmt.dispose();
     return 1;
   }
 
@@ -306,11 +315,11 @@ class AppDatabase {
   /// 插入或更新指定月份的预算（UPSERT）。
   Future<void> setBudget(String yearMonth, double amount) async {
     final database = await db;
-    database.execute('''
-      INSERT INTO budgets (year_month, amount)
-      VALUES (${_escape(yearMonth)}, ${_escape(amount)})
-      ON CONFLICT(year_month) DO UPDATE SET amount = ${_escape(amount)};
-    ''');
+    final stmt = database.prepare(
+      'INSERT INTO budgets (year_month, amount) VALUES (?, ?) ON CONFLICT(year_month) DO UPDATE SET amount = ?',
+    );
+    stmt.execute([yearMonth, amount, amount]);
+    stmt.dispose();
   }
 
   /// 获取所有月份的预算。
@@ -331,14 +340,11 @@ class AppDatabase {
     bool isTracking = false,
   }) async {
     final database = await db;
-    database.execute('''
-      INSERT INTO chat_messages (role, content, is_tracking)
-      VALUES (
-        ${_escape(role)},
-        ${_escape(content)},
-        ${_escape(isTracking ? 1 : 0)}
-      );
-    ''');
+    final stmt = database.prepare(
+      'INSERT INTO chat_messages (role, content, is_tracking) VALUES (?, ?, ?)',
+    );
+    stmt.execute([role, content, isTracking ? 1 : 0]);
+    stmt.dispose();
     final result = database.select('SELECT last_insert_rowid() AS id;');
     return result.first['id'] as int;
   }
@@ -379,15 +385,11 @@ class AppDatabase {
     required int color,
   }) async {
     final database = await db;
-    database.execute('''
-      INSERT INTO custom_categories (name, type, icon_code, color)
-      VALUES (
-        ${_escape(name)},
-        ${_escape(type)},
-        ${_escape(iconCode)},
-        ${_escape(color)}
-      );
-    ''');
+    final stmt = database.prepare(
+      'INSERT INTO custom_categories (name, type, icon_code, color) VALUES (?, ?, ?, ?)',
+    );
+    stmt.execute([name, type, iconCode, color]);
+    stmt.dispose();
     final result = database.select('SELECT last_insert_rowid() AS id;');
     return result.first['id'] as int;
   }
@@ -395,15 +397,17 @@ class AppDatabase {
   /// 更新自定义分类名称。
   Future<void> updateCustomCategory(int id, String newName) async {
     final database = await db;
-    database.execute(
-      'UPDATE custom_categories SET name = ${_escape(newName)} WHERE id = ${_escape(id)};',
-    );
+    final stmt = database.prepare('UPDATE custom_categories SET name = ? WHERE id = ?');
+    stmt.execute([newName, id]);
+    stmt.dispose();
   }
 
   /// 删除自定义分类。
   Future<void> deleteCustomCategory(int id) async {
     final database = await db;
-    database.execute('DELETE FROM custom_categories WHERE id = ${_escape(id)};');
+    final stmt = database.prepare('DELETE FROM custom_categories WHERE id = ?');
+    stmt.execute([id]);
+    stmt.dispose();
   }
 }
 

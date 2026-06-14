@@ -1,0 +1,24 @@
+我准备用 Flutter (Dart) 开发一款 AI 智能记账 App，请帮我编写该项目最核心的全栈功能骨架。整个系统由【文件导入】、【AI聊天记账】和【本地数据库】三大模块组成，请完整实现以下逻辑：
+
+1. 本地统一存储层 (SQLite)：
+   - 编写本地 SQLite 的初始化代码（使用 sqflite 插件），创建一个统一的账单表（transactions），包含字段：id, time, amount, title, category, type(支出/收入), source(分享导入/手动记账)。
+   - 提供一个规范的插入函数 `insertTransaction(Map<String, dynamic> data)` 供全程序统一调用。
+
+2. 系统分享与 CSV 本地解析 (CSV Parser)：
+   - 使用 receive_sharing_intent 插件接收系统分享传入的微信/支付宝 .csv 账单文件路径。
+   - 编写解析器：自动处理 GBK 编码防乱码，根据表头特征自动识别文件来源（微信或支付宝），并高效提取每笔消费的【时间、商品名称、金额、收支方向】。
+
+3. 灵魂功能：底部的 AI 助手聊天页面 (Chat & AI Auto-Tracking)：
+   - 实现一个经典的聊天对话框 UI，支持滚动消息列表，区分【用户气泡（右侧蓝色）】和【AI 气泡（左侧灰色）】。
+   - 当用户在输入框发一条大白话（如“昨晚吃火锅花了 230 元”或“今天天气不错”），前端立刻渲染用户气泡，并将文本发送给大模型 API（兼容 OpenAI 格式，如 DeepSeek）。
+   - 【核心关键】：设计好发送给大模型的 System Prompt，要求大模型必须返回如下结构的统一 JSON 对象：
+     {
+       "reply": "AI给用户的聊天回复或财务安慰文本",
+       "is_tracking": true/false, (当且仅当包含记账意图时为 true)
+       "bill_data": { "amount": 230.0, "type": "支出", "category": "餐饮美食", "title": "吃火锅" } 
+     }
+     （要求 AI 分类只能在：餐饮美食、交通出行、休闲娱乐、日用百货、住房物业、转账红包、其他 中选择）。
+
+4. 前端执行器 (Auto Execution)：
+   - 前端收到大模型响应后，将 "reply" 显示在聊天框。
+   - 如果 "is_tracking" 为 true，前端自动、静默地调用第一步的 `insertTransaction()` 函数将 "bill_data" 写入 SQLite 数据库，并在聊天框内追加一条系统提示小字：“系统：已自动为您入库一笔账单”。

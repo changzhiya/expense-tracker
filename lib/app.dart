@@ -15,7 +15,7 @@ class ExpenseTrackerApp extends StatelessWidget {
     ));
 
     return MaterialApp(
-      title: '智能记账',
+      title: '猫猫账本',
       theme: AppTheme.lightTheme,
       home: const HomeScreen(),
       debugShowCheckedModeBanner: false,

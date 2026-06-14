@@ -1,0 +1,143 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+
+  <defs>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="12" stdDeviation="20" flood-color="#DDE8D6"/>
+    </filter>
+  </defs>
+
+  <!-- 背景 -->
+  <rect
+    x="60"
+    y="60"
+    width="904"
+    height="904"
+    rx="220"
+    fill="#FFFDF8"/>
+
+  <!-- 主圆 -->
+  <circle
+    cx="512"
+    cy="512"
+    r="300"
+    fill="#E9F8E2"
+    filter="url(#shadow)"/>
+
+  <!-- 猫耳 -->
+  <path
+    d="M340 330
+       L400 220
+       L455 340 Z"
+    fill="#FFF9F2"
+    stroke="#4D392A"
+    stroke-width="14"/>
+
+  <path
+    d="M684 330
+       L624 220
+       L569 340 Z"
+    fill="#FFF9F2"
+    stroke="#4D392A"
+    stroke-width="14"/>
+
+  <!-- 耳朵内侧 -->
+  <path
+    d="M385 305
+       L402 255
+       L430 310 Z"
+    fill="#FFC6C6"/>
+
+  <path
+    d="M639 305
+       L622 255
+       L594 310 Z"
+    fill="#FFC6C6"/>
+
+  <!-- 猫脸 -->
+  <circle
+    cx="512"
+    cy="500"
+    r="210"
+    fill="#FFF9F2"
+    stroke="#4D392A"
+    stroke-width="14"/>
+
+  <!-- 眼睛 -->
+  <circle cx="435" cy="470" r="18" fill="#4D392A"/>
+  <circle cx="589" cy="470" r="18" fill="#4D392A"/>
+
+  <!-- 鼻子 -->
+  <ellipse
+    cx="512"
+    cy="525"
+    rx="14"
+    ry="10"
+    fill="#FFB7B7"/>
+
+  <!-- 嘴巴 -->
+  <path
+    d="M512 535
+       Q490 560 470 548"
+    fill="none"
+    stroke="#4D392A"
+    stroke-width="8"
+    stroke-linecap="round"/>
+
+  <path
+    d="M512 535
+       Q534 560 554 548"
+    fill="none"
+    stroke="#4D392A"
+    stroke-width="8"
+    stroke-linecap="round"/>
+
+  <!-- 腮红 -->
+  <circle cx="380" cy="530" r="22" fill="#FFD5D5" opacity="0.8"/>
+  <circle cx="644" cy="530" r="22" fill="#FFD5D5" opacity="0.8"/>
+
+  <!-- 小账本 -->
+  <rect
+    x="392"
+    y="620"
+    width="240"
+    height="150"
+    rx="30"
+    fill="#FFFDF9"
+    stroke="#4D392A"
+    stroke-width="12"/>
+
+  <!-- 装订孔 -->
+  <circle cx="410" cy="655" r="8" fill="#A5D6FF"/>
+  <circle cx="410" cy="695" r="8" fill="#A5D6FF"/>
+  <circle cx="410" cy="735" r="8" fill="#A5D6FF"/>
+
+  <!-- 账本线 -->
+  <line x1="460" y1="670" x2="580" y2="670"
+        stroke="#E6DCCF" stroke-width="10"/>
+
+  <line x1="460" y1="715" x2="560" y2="715"
+        stroke="#E6DCCF" stroke-width="10"/>
+
+  <!-- 爱心 -->
+  <path
+    d="M700 360
+       C700 330 740 330 740 360
+       C740 395 700 415 700 415
+       C700 415 660 395 660 360
+       C660 330 700 330 700 360Z"
+    fill="#FFA9B8"/>
+
+  <!-- AI嫩芽 -->
+  <path
+    d="M512 220
+       Q495 180 470 170
+       Q475 210 500 230Z"
+    fill="#8FD68D"/>
+
+  <path
+    d="M512 220
+       Q530 180 555 170
+       Q550 210 525 230Z"
+    fill="#8FD68D"/>
+
+</svg>

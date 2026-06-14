@@ -497,6 +497,7 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
     // 刷新交易列表和统计数据
     ref.invalidate(todayTransactionsProvider);
     ref.invalidate(monthlyTransactionsProvider);
+    ref.invalidate(weekTransactionsProvider);
     ref.invalidate(monthlyStatsProvider);
     ref.invalidate(weekStatsProvider);
 

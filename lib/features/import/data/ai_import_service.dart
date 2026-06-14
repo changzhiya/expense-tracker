@@ -41,16 +41,12 @@ class AiImportService {
         .toList();
 
     if (lines.isEmpty) {
-      print('[AiImportService] 文本为空，跳过');
       return ImportResult(source: 'unknown', transactions: []);
     }
-
-    print('[AiImportService] 预处理完成，共 ${lines.length} 行');
 
     // 2. 用前 5 行识别来源格式
     final headerLines = lines.take(5).join('\n');
     final source = _detectSource(headerLines);
-    print('[AiImportService] 识别来源: $source');
 
     // 3. 分批
     final batches = <List<String>>[];
@@ -58,7 +54,6 @@ class AiImportService {
       final end = (i + batchSize).clamp(0, lines.length);
       batches.add(lines.sublist(i, end));
     }
-    print('[AiImportService] 分成 ${batches.length} 批，每批最多 $batchSize 行');
 
     // 4. 逐批调用 AI
     final allTransactions = <ParsedTransaction>[];
@@ -69,8 +64,7 @@ class AiImportService {
         final batchTransactions = await _processBatch(batch, source);
         allTransactions.addAll(batchTransactions);
       } catch (e) {
-        // 单批失败，跳过并记录日志
-        print('[AiImportService] 批次处理失败，跳过: $e');
+        // 单批失败，跳过
       }
 
       processedCount += batch.length;
@@ -144,8 +138,6 @@ class AiImportService {
     List<String> batchLines,
     String source,
   ) async {
-    print('[AiImportService] 发送 ${batchLines.length} 行到 AI，来源: $source');
-
     try {
       final response = await _apiClient.chat(
         systemPrompt: _systemPrompt,
@@ -157,34 +149,24 @@ class AiImportService {
         ],
       );
 
-      print('[AiImportService] AI 回复长度: ${response.reply.length}');
-
       // 从 reply 中提取 JSON
       final jsonMap = _extractJsonMap(response.reply);
       if (jsonMap == null) {
-        print('[AiImportService] 无法解析 AI 返回的 JSON');
-        print('[AiImportService] AI 原始回复: ${response.reply.substring(0, response.reply.length > 500 ? 500 : response.reply.length)}');
         return [];
       }
 
       final txList = jsonMap['transactions'];
       if (txList is! List) {
-        print('[AiImportService] AI 返回中缺少 transactions 数组');
-        print('[AiImportService] AI 返回的 JSON keys: ${jsonMap.keys.toList()}');
         return [];
       }
-
-      print('[AiImportService] AI 返回 ${txList.length} 条交易');
 
       final transactions = txList
           .map((e) => _parseTransaction(e as Map<String, dynamic>, source))
           .whereType<ParsedTransaction>()
           .toList();
 
-      print('[AiImportService] 解析成功 ${transactions.length} 条交易');
       return transactions;
     } catch (e) {
-      print('[AiImportService] API 调用失败: $e');
       rethrow;
     }
   }

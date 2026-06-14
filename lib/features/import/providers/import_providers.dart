@@ -61,11 +61,9 @@ class ImportNotifier extends StateNotifier<ImportState> {
       );
     } catch (e) {
       if (!mounted) return;
-      final msg = e.toString();
-      print('[ImportNotifier] 导入失败: $msg');
       state = ImportState(
         stage: ImportStage.error,
-        errorMessage: msg,
+        errorMessage: e.toString(),
       );
     }
   }
