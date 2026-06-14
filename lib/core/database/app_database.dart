@@ -107,15 +107,6 @@ class AppDatabase {
   /// 将 DateTime 转换为 SQLite 文本格式。
   static String _dateTimeToSql(DateTime dt) => dt.toIso8601String();
 
-  /// 安全的 SQL 字符串转义（用于非参数化查询场景）。
-  static String _escape(dynamic value) {
-    if (value == null) return 'NULL';
-    if (value is num) return value.toString();
-    if (value is bool) return value ? '1' : '0';
-    if (value is DateTime) return "'${value.toIso8601String()}'";
-    return "'${(value as String).replaceAll("'", "''")}'";
-  }
-
   // ---------------------------------------------------------------------------
   // Schema
   // ---------------------------------------------------------------------------
@@ -238,21 +229,27 @@ class AppDatabase {
   }) async {
     final database = await db;
     final conditions = <String>[];
+    final params = <dynamic>[];
 
     if (startTime != null) {
-      conditions.add('time >= ${_escape(startTime)}');
+      conditions.add('time >= ?');
+      params.add(_dateTimeToSql(startTime));
     }
     if (endTime != null) {
-      conditions.add('time <= ${_escape(endTime)}');
+      conditions.add('time <= ?');
+      params.add(_dateTimeToSql(endTime));
     }
     if (type != null) {
-      conditions.add('type = ${_escape(type)}');
+      conditions.add('type = ?');
+      params.add(type);
     }
 
     final where = conditions.isEmpty ? '' : 'WHERE ${conditions.join(' AND ')}';
-    final result = database.select(
-      'SELECT * FROM transactions $where ORDER BY time DESC;',
-    );
+    final sql = 'SELECT * FROM transactions $where ORDER BY time DESC';
+
+    final stmt = database.prepare(sql);
+    final result = stmt.select(params);
+    stmt.dispose();
 
     return result.map((row) => TransactionData.fromRow(row)).toList();
   }
@@ -263,14 +260,15 @@ class AppDatabase {
     final end = DateTime(month.year, month.month + 1, 0, 23, 59, 59);
 
     final database = await db;
-    final result = database.select('''
+    final stmt = database.prepare('''
       SELECT
         COALESCE(SUM(CASE WHEN type = 'income'  THEN amount ELSE 0 END), 0) AS income,
         COALESCE(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 0) AS expense
       FROM transactions
-      WHERE time >= ${_escape(start)}
-        AND time <= ${_escape(end)};
+      WHERE time >= ? AND time <= ?
     ''');
+    final result = stmt.select([_dateTimeToSql(start), _dateTimeToSql(end)]);
+    stmt.dispose();
 
     final data = result.first;
     return MonthlyStats(
@@ -282,9 +280,9 @@ class AppDatabase {
   /// Get a single transaction by id.
   Future<TransactionData?> getTransactionById(int id) async {
     final database = await db;
-    final result = database.select(
-      'SELECT * FROM transactions WHERE id = ${_escape(id)};',
-    );
+    final stmt = database.prepare('SELECT * FROM transactions WHERE id = ?');
+    final result = stmt.select([id]);
+    stmt.dispose();
     if (result.isEmpty) return null;
     return TransactionData.fromRow(result.first);
   }
@@ -305,9 +303,9 @@ class AppDatabase {
   /// 获取指定月份的预算金额。
   Future<double?> getBudget(String yearMonth) async {
     final database = await db;
-    final result = database.select(
-      'SELECT amount FROM budgets WHERE year_month = ${_escape(yearMonth)};',
-    );
+    final stmt = database.prepare('SELECT amount FROM budgets WHERE year_month = ?');
+    final result = stmt.select([yearMonth]);
+    stmt.dispose();
     if (result.isEmpty) return null;
     return (result.first['amount'] as num).toDouble();
   }
@@ -352,9 +350,9 @@ class AppDatabase {
   /// 获取最近的聊天消息（按时间正序）。
   Future<List<ChatMessageData>> getChatMessages({int limit = 100}) async {
     final database = await db;
-    final result = database.select(
-      'SELECT * FROM chat_messages ORDER BY created_at DESC LIMIT $limit;',
-    );
+    final stmt = database.prepare('SELECT * FROM chat_messages ORDER BY created_at DESC LIMIT ?');
+    final result = stmt.select([limit]);
+    stmt.dispose();
     return result.reversed.map((row) => ChatMessageData.fromRow(row)).toList();
   }
 
@@ -371,9 +369,9 @@ class AppDatabase {
   /// 获取指定类型的自定义分类。
   Future<List<CustomCategoryData>> getCustomCategories(String type) async {
     final database = await db;
-    final result = database.select(
-      'SELECT * FROM custom_categories WHERE type = ${_escape(type)} ORDER BY sort_order ASC;',
-    );
+    final stmt = database.prepare('SELECT * FROM custom_categories WHERE type = ? ORDER BY sort_order ASC');
+    final result = stmt.select([type]);
+    stmt.dispose();
     return result.map((row) => CustomCategoryData.fromRow(row)).toList();
   }
 

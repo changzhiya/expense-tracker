@@ -93,8 +93,21 @@ ${buffer.toString()}
 
   /// 关键词匹配回退（当 AI 不可用时使用）。
   static String fallbackCategory(String title) {
+    // 收入分类（优先检查，避免被支出分类拦截）
+    if (title.contains('工资') || title.contains('薪水')) {
+      return '工资薪水';
+    } else if (title.contains('奖金') || title.contains('年终奖')) {
+      return '奖金';
+    } else if (title.contains('分红') || title.contains('利息') || title.contains('理财') ||
+               title.contains('收益')) {
+      return '投资理财';
+    } else if (title.contains('兼职') || title.contains('副业')) {
+      return '兼职副业';
+    } else if (title.contains('收') && title.contains('红包')) {
+      return '红包';
+    }
     // 支出分类
-    if (title.contains('餐') || title.contains('吃') || title.contains('食') ||
+    else if (title.contains('餐') || title.contains('吃') || title.contains('食') ||
         title.contains('咖啡') || title.contains('奶茶') || title.contains('外卖') ||
         title.contains('火锅') || title.contains('烧烤')) {
       return '餐饮美食';
@@ -113,19 +126,6 @@ ${buffer.toString()}
       return '住房物业';
     } else if (title.contains('转账') || title.contains('红包')) {
       return '转账红包';
-    }
-    // 收入分类
-    else if (title.contains('工资') || title.contains('薪水')) {
-      return '工资薪水';
-    } else if (title.contains('奖金') || title.contains('年终奖')) {
-      return '奖金';
-    } else if (title.contains('分红') || title.contains('利息') || title.contains('理财') ||
-               title.contains('收益')) {
-      return '投资理财';
-    } else if (title.contains('兼职') || title.contains('副业')) {
-      return '兼职副业';
-    } else if (title.contains('红包') && title.contains('收')) {
-      return '红包';
     }
     return '其他';
   }

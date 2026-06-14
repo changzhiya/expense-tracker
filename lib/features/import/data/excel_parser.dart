@@ -129,21 +129,24 @@ class ExcelParser {
     final headers = rows[headerIndex].map((e) => e.trim()).toList();
     final transactions = <ParsedTransaction>[];
 
+    // 预先计算列索引
+    final timeIndex = headers.indexWhere((h) => h.contains('交易时间'));
+    final titleIndex = headers.indexWhere((h) => h == '商品');
+    final amountIndex = headers.indexWhere((h) => h.contains('金额'));
+    final typeIndex = headers.indexWhere((h) => h.contains('收/支'));
+
+    if (timeIndex == -1 || amountIndex == -1) {
+      throw FormatException('微信账单缺少必要的列（交易时间或金额）');
+    }
+
     for (int i = headerIndex + 1; i < rows.length; i++) {
       final row = rows[i];
-      if (row.length < headers.length) continue;
-
-      final timeIndex = headers.indexWhere((h) => h.contains('交易时间'));
-      final titleIndex = headers.indexWhere((h) => h == '商品');
-      final amountIndex = headers.indexWhere((h) => h.contains('金额'));
-      final typeIndex = headers.indexWhere((h) => h.contains('收/支'));
-
-      if (timeIndex == -1 || amountIndex == -1) continue;
+      if (row.length <= timeIndex || row.length <= amountIndex) continue;
 
       final timeStr = row[timeIndex].trim();
-      final title = titleIndex != -1 ? row[titleIndex].trim() : '微信消费';
+      final title = titleIndex != -1 && row.length > titleIndex ? row[titleIndex].trim() : '微信消费';
       final amountStr = row[amountIndex].replaceAll('¥', '').trim();
-      final type = typeIndex != -1 ? row[typeIndex].trim() : '支出';
+      final type = typeIndex != -1 && row.length > typeIndex ? row[typeIndex].trim() : '支出';
 
       if (timeStr.isEmpty || amountStr.isEmpty) continue;
 
@@ -183,25 +186,28 @@ class ExcelParser {
     final headers = rows[headerIndex].map((e) => e.trim()).toList();
     final transactions = <ParsedTransaction>[];
 
+    // 预先计算列索引
+    final timeIndex = headers.indexWhere((h) => h.contains('交易创建时间'));
+    final titleIndex = headers.indexWhere((h) => h.contains('商品名称'));
+    final amountIndex = headers.indexWhere((h) => h.contains('金额'));
+    final typeIndex = headers.indexWhere((h) => h.contains('收/支'));
+
+    if (timeIndex == -1 || amountIndex == -1) {
+      throw FormatException('支付宝账单缺少必要的列（交易创建时间或金额）');
+    }
+
     for (int i = headerIndex + 1; i < rows.length; i++) {
       final row = rows[i];
-      if (row.length < headers.length) continue;
-
-      final timeIndex = headers.indexWhere((h) => h.contains('交易创建时间'));
-      final titleIndex = headers.indexWhere((h) => h.contains('商品名称'));
-      final amountIndex = headers.indexWhere((h) => h.contains('金额'));
-      final typeIndex = headers.indexWhere((h) => h.contains('收/支'));
-
-      if (timeIndex == -1 || amountIndex == -1) continue;
+      if (row.length <= timeIndex || row.length <= amountIndex) continue;
 
       final timeStr = row[timeIndex].trim();
-      final title = titleIndex != -1 ? row[titleIndex].trim() : '支付宝消费';
+      final title = titleIndex != -1 && row.length > titleIndex ? row[titleIndex].trim() : '支付宝消费';
       final amountStr = row[amountIndex]
           .replaceAll('¥', '')
           .replaceAll('元', '')
           .replaceAll(',', '')
           .trim();
-      final type = typeIndex != -1 ? row[typeIndex].trim() : '支出';
+      final type = typeIndex != -1 && row.length > typeIndex ? row[typeIndex].trim() : '支出';
 
       if (timeStr.isEmpty || amountStr.isEmpty) continue;
 
