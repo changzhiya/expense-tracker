@@ -6,6 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 猫猫账本 — 基于 Flutter 的可爱风格记账应用，支持 AI 智能记账、数据统计分析、预算管理等功能。应用图标为抱着账本的猫咪。
 
+**GitHub 仓库**: https://github.com/changzhiya/expense-tracker
+
 ## Tech Stack
 
 - **Framework**: Flutter 3.41.8 + Dart 3.11.5
@@ -125,6 +127,8 @@ lib/
 - [x] 模型列表获取（API 配置时自动获取可用模型）
 - [x] 应用名称改为「猫猫账本」
 - [x] 应用图标设为猫咪账本形象
+- [x] AI 分类优化（添加分类规则 + 正则匹配关键词）
+- [x] 月份切换 bug 修复（切换回当前月时恢复真实日期）
 
 ## User Preferences
 
